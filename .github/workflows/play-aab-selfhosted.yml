@@ -22,18 +22,19 @@ on:
         description: Краш-тест на эмуляторе
         type: boolean
         default: true
+      hosted:
+        description: Раннер GitHub (репозиторий публичный - бесплатно) вместо своего wd-linux
+        type: boolean
+        default: true
 permissions:
   contents: read
   actions: read
 env:
-  JAVA_HOME: /usr/lib/jvm/java-17-openjdk-amd64
-  ANDROID_HOME: /opt/android-sdk
-  ANDROID_SDK_ROOT: /opt/android-sdk
   AAB: WorkDesk-${{ inputs.version_name }}-play-${{ inputs.version_code }}.aab
 jobs:
   aab:
     name: AAB ${{ inputs.version_name }} (${{ inputs.version_code }})
-    runs-on: [self-hosted, wd-linux]
+    runs-on: ${{ inputs.hosted && 'ubuntu-24.04' || fromJSON('["self-hosted","wd-linux"]') }}
     timeout-minutes: 150
     steps:
     - name: Исходники ${{ inputs.ref }}
@@ -41,6 +42,15 @@ jobs:
       with:
         ref: ${{ inputs.ref }}
         clean: true
+    - name: Окружение (Java 17, Android SDK)
+      run: |
+        if [ -d /opt/android-sdk ] && [ -d /usr/lib/jvm/java-17-openjdk-amd64 ]; then
+          J=/usr/lib/jvm/java-17-openjdk-amd64; A=/opt/android-sdk
+        else
+          J=${JAVA_HOME_17_X64:?нет Java 17}; A=${ANDROID_HOME:?нет Android SDK}
+        fi
+        { echo "JAVA_HOME=$J"; echo "ANDROID_HOME=$A"; echo "ANDROID_SDK_ROOT=$A"; } >> $GITHUB_ENV
+        echo "$J/bin" >> $GITHUB_PATH
     - name: Проверка входных данных
       run: |
         echo "${{ inputs.version_code }}" | grep -qE '^[0-9]+$' || { echo "versionCode - число"; exit 1; }
@@ -142,15 +152,32 @@ jobs:
     name: Краш-тест на эмуляторе Android 14
     needs: aab
     if: inputs.crash
-    runs-on: [self-hosted, wd-linux]
+    runs-on: ${{ inputs.hosted && 'ubuntu-24.04' || fromJSON('["self-hosted","wd-linux"]') }}
     timeout-minutes: 60
     steps:
     - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
       with:
         name: play-aab-${{ inputs.version_code }}
         path: aab
+    - name: Окружение (Java 17, Android SDK)
+      run: |
+        if [ -d /opt/android-sdk ] && [ -d /usr/lib/jvm/java-17-openjdk-amd64 ]; then
+          J=/usr/lib/jvm/java-17-openjdk-amd64; A=/opt/android-sdk
+        else
+          J=${JAVA_HOME_17_X64:?нет Java 17}; A=${ANDROID_HOME:?нет Android SDK}
+        fi
+        { echo "JAVA_HOME=$J"; echo "ANDROID_HOME=$A"; echo "ANDROID_SDK_ROOT=$A"; } >> $GITHUB_ENV
+        echo "$J/bin" >> $GITHUB_PATH
+    - name: KVM (только раннер GitHub)
+      if: inputs.hosted
+      run: |
+        echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+        sudo udevadm control --reload-rules
+        sudo udevadm trigger --name-match=kvm
     - name: Эмулятор
       run: |
+        SM=$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager
+        [ -d $ANDROID_HOME/system-images/android-34/google_apis/x86_64 ] || yes | $SM "system-images;android-34;google_apis;x86_64" "emulator" "platform-tools" > /dev/null
         export ANDROID_AVD_HOME=$RUNNER_TEMP/avd; mkdir -p $ANDROID_AVD_HOME
         echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> $GITHUB_ENV
         echo "$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator" >> $GITHUB_PATH

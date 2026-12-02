@@ -4,10 +4,20 @@ import { chromium } from 'playwright';
 import fs from 'node:fs';
 const url = process.env.PROBE_URL || 'https://workdesk.kz/web/';
 const out = {};
-for (const locale of ['ru-RU', 'en-US', 'kk-KZ']) {
+// Варианты: обычный запуск по языкам и A/B для ru: строку empty_recent_tip подменяем в rustdesk-web-core.js
+const RU_TIP = 'Нет последних сеансов!\nПора спланировать новый.';
+const runs = [['ru-RU', null], ['en-US', null], ['kk-KZ', null],
+  ['ru-RU', 'Нет последних сеансов! Пора спланировать новый.'],
+  ['ru-RU', 'No recent sessions!\nTime to plan.'],
+  ['ru-RU', 'Нет последних сеансов!']];
+for (const [locale, tip] of runs) {
   const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
   const ctx = await browser.newContext({ locale, viewport: { width: 1280, height: 800 } });
   const page = await ctx.newPage();
+  if (tip !== null) await page.route('**/js/rustdesk-web-core.js', async (route) => {
+    const r = await route.fetch(); const body = await r.text();
+    await route.fulfill({ response: r, body: body.split(RU_TIP).join(tip), headers: { ...r.headers(), 'content-type': 'text/javascript; charset=utf-8' } });
+  });
   const fonts = []; const texts = new Set();
   page.on('request', r => { if (/fonts\/|\.ttf|\.otf|\.woff/.test(r.url())) fonts.push(r.url().replace(/^https?:\/\/[^/]+/, '')); });
   await page.exposeFunction('__probeText', t => texts.add(t));
@@ -33,9 +43,10 @@ for (const locale of ['ru-RU', 'en-US', 'kk-KZ']) {
     if (!page.url().includes('/web/')) await page.goto(url, { waitUntil: 'load' });
   }
   await page.waitForTimeout(20000);
-  await page.screenshot({ path: `shot-${locale}.png` });
+  const key = tip === null ? locale : `${locale} tip=${JSON.stringify(tip)}`;
+  await page.screenshot({ path: `shot-${runs.findIndex(r => r[0] === locale && r[1] === tip)}.png` });
   const counts = {}; for (const f of fonts) counts[f] = (counts[f] || 0) + 1;
-  out[locale] = { fonts: counts, texts: [...texts] };
+  out[key] = { fonts: counts, texts: [...texts] };
   await browser.close();
 }
 fs.writeFileSync('probe.json', JSON.stringify(out, null, 1));

@@ -195,7 +195,10 @@ jobs:
     - name: Установка из AAB (как выдаёт Play)
       run: |
         curl -fsSL -o $RUNNER_TEMP/bundletool.jar https://github.com/google/bundletool/releases/download/1.17.2/bundletool-all-1.17.2.jar
-        java -jar $RUNNER_TEMP/bundletool.jar build-apks --bundle aab/$AAB --output $RUNNER_TEMP/play.apks --connected-device --adb=$ANDROID_HOME/platform-tools/adb
+        # Для теста - одноразовый ключ (Play переподписывает своим ключом приложения; ключ загрузки здесь не нужен)
+        keytool -genkeypair -keystore $RUNNER_TEMP/test.jks -storepass test1234 -keypass test1234 -alias t -keyalg RSA -keysize 2048 -validity 1 -dname CN=test -noprompt
+        java -jar $RUNNER_TEMP/bundletool.jar build-apks --bundle aab/$AAB --output $RUNNER_TEMP/play.apks --connected-device --adb=$ANDROID_HOME/platform-tools/adb \
+          --ks=$RUNNER_TEMP/test.jks --ks-pass=pass:test1234 --ks-key-alias=t --key-pass=pass:test1234
         java -jar $RUNNER_TEMP/bundletool.jar install-apks --apks $RUNNER_TEMP/play.apks --adb=$ANDROID_HOME/platform-tools/adb
         adb shell pm list packages | grep kz.workdesk.app
         adb shell dumpsys package kz.workdesk.app | grep -E 'versionCode|versionName' | head -2

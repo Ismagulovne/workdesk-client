@@ -1,0 +1,43 @@
+name: Проба шрифтов веб-клиента
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: Адрес веб-клиента
+        default: https://workdesk.kz/web/
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools/webfont-probe
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Playwright
+        working-directory: tools/webfont-probe
+        run: |
+          npm init -y >/dev/null
+          npm i playwright@1.49.1 >/dev/null
+          npx playwright install --with-deps chromium >/dev/null
+          pip install fonttools==4.55.3 >/dev/null
+      - name: Проба
+        working-directory: tools/webfont-probe
+        env:
+          PROBE_URL: ${{ inputs.url }}
+        run: |
+          node probe.mjs
+          curl -fsS "${PROBE_URL}fonts/roboto/v20/KFOmCnqEu92Fr1Me5WZLCzYlKw.ttf" -o roboto.ttf
+          python3 missing.py probe.json roboto.ttf | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: webfont-probe
+          path: |
+            tools/webfont-probe/probe.json
+            tools/webfont-probe/shot-*.png
+          retention-days: 7

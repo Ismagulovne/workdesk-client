@@ -23,10 +23,12 @@ for (const locale of ['ru-RU', 'en-US', 'kk-KZ']) {
   });
   await page.goto(url, { waitUntil: 'load' });
   // /web/ закрыт входом консоли: служебная учётка CI (секреты WORKDESK_CI_USER/PASSWORD)
-  if (await page.locator('input[type=password]').count()) {
-    await page.locator('input:not([type=password]):not([type=hidden])').first().fill(process.env.CI_USER || '');
-    await page.locator('input[type=password]').fill(process.env.CI_PASSWORD || '');
-    await Promise.all([page.waitForLoadState('load'), page.locator('button[type=submit], form button').first().click()]);
+  const pw = page.locator('input[autocomplete=current-password]');
+  if (await pw.count()) {
+    const form = page.locator('form', { has: pw });
+    await form.locator('input:not([type=password]):not([type=hidden])').first().fill(process.env.CI_USER || '');
+    await pw.fill(process.env.CI_PASSWORD || '');
+    await Promise.all([page.waitForLoadState('load'), form.locator('button[type=submit], button').first().click()]);
     await page.waitForTimeout(3000);
     if (!page.url().includes('/web/')) await page.goto(url, { waitUntil: 'load' });
   }

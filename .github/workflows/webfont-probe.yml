@@ -40,4 +40,4 @@ jobs:
           path: |
             tools/webfont-probe/probe.json
             tools/webfont-probe/shot-*.png
-          retention-days: 7
+          retention-days: 1

@@ -6,14 +6,20 @@ const url = process.env.PROBE_URL || 'https://workdesk.kz/web/';
 const out = {};
 // Варианты: обычный запуск по языкам и A/B для ru: строку empty_recent_tip подменяем в rustdesk-web-core.js
 const RU_TIP = 'Нет последних сеансов!\nПора спланировать новый.';
-const runs = [['ru-RU', null], ['en-US', null], ['kk-KZ', null],
-  ['ru-RU', 'Нет последних сеансов! Пора спланировать новый.'],
-  ['ru-RU', 'No recent sessions!\nTime to plan.'],
-  ['ru-RU', 'Нет последних сеансов!']];
+const runs = [['ru-RU', null], ['en-US', null]];
 for (const [locale, tip] of runs) {
   const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
   const ctx = await browser.newContext({ locale, viewport: { width: 1280, height: 800 } });
   const page = await ctx.newPage();
+  // Метка в движке Flutter: какие кодовые точки он считает недостающими (функция подбора Noto-шрифтов)
+  const logs = [];
+  page.on('console', (m) => { const t = m.text(); if (t.startsWith('WDMISS ') || /Noto/.test(t)) logs.push(t); });
+  await page.route('**/main.dart.js', async (route) => {
+    const r = await route.fetch(); const body = await r.text();
+    const sig = process.env.MISS_SIG || 'b0A(a){var s,r,q,p,o,n,m,l,k,j,i,h,g,f=this,';
+    const patched = body.replace(sig, sig.replace('{', "{console.log('WDMISS '+JSON.stringify(Array.from(a)));"));
+    await route.fulfill({ response: r, body: patched, headers: { ...r.headers(), 'content-type': 'text/javascript; charset=utf-8' } });
+  });
   if (tip !== null) await page.route('**/js/rustdesk-web-core.js', async (route) => {
     const r = await route.fetch(); const body = await r.text();
     await route.fulfill({ response: r, body: body.split(RU_TIP).join(tip), headers: { ...r.headers(), 'content-type': 'text/javascript; charset=utf-8' } });
@@ -46,7 +52,7 @@ for (const [locale, tip] of runs) {
   const key = tip === null ? locale : `${locale} tip=${JSON.stringify(tip)}`;
   await page.screenshot({ path: `shot-${runs.findIndex(r => r[0] === locale && r[1] === tip)}.png` });
   const counts = {}; for (const f of fonts) counts[f] = (counts[f] || 0) + 1;
-  out[key] = { fonts: counts, texts: [...texts] };
+  out[key] = { fonts: counts, texts: [...texts], logs: [...new Set(logs)] };
   await browser.close();
 }
 fs.writeFileSync('probe.json', JSON.stringify(out, null, 1));

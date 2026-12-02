@@ -1,0 +1,211 @@
+# Google Play AAB на своём раннере wd-linux (main.worktime.kz, ночное окно 00-10, gh-builds.slice, без root).
+# Rust здесь не собирается: мост и нативные библиотеки берутся из уже собранного прогона CI (source_run) того же
+# коммита, что и ref, поэтому Dart, мост и librustdesk.so согласованы. Подпись - ключом загрузки (секреты ANDROID_*).
+# Потом краш-тест на эмуляторе Android 14 (x86_64 + трансляция ARM): пустой и несуществующий ID, обрыв сети,
+# force-stop и холодный старт, поворот, monkey 3000 событий; падения (FATAL/ANR) валят прогон.
+name: Google Play AAB (свой раннер)
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Ветка с исходниками Play-сборки
+        default: play-1.5.3
+      source_run:
+        description: Прогон CI, где собраны мост и Android-библиотеки для этого ref
+        default: '45027310195'
+      version_code:
+        description: versionCode (больше прошлой загрузки в Play)
+        default: '102'
+      version_name:
+        default: 1.5.3
+      crash:
+        description: Краш-тест на эмуляторе
+        type: boolean
+        default: true
+permissions:
+  contents: read
+  actions: read
+env:
+  JAVA_HOME: /usr/lib/jvm/java-17-openjdk-amd64
+  ANDROID_HOME: /opt/android-sdk
+  ANDROID_SDK_ROOT: /opt/android-sdk
+  AAB: WorkDesk-${{ inputs.version_name }}-play-${{ inputs.version_code }}.aab
+jobs:
+  aab:
+    name: AAB ${{ inputs.version_name }} (${{ inputs.version_code }})
+    runs-on: [self-hosted, wd-linux]
+    timeout-minutes: 150
+    steps:
+    - name: Исходники ${{ inputs.ref }}
+      uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+      with:
+        ref: ${{ inputs.ref }}
+        clean: true
+    - name: Проверка входных данных
+      run: |
+        echo "${{ inputs.version_code }}" | grep -qE '^[0-9]+$' || { echo "versionCode - число"; exit 1; }
+        [ "${{ inputs.version_code }}" -ge 102 ] || { echo "versionCode должен быть >= 102"; exit 1; }
+        java -version 2>&1 | head -1; ls $ANDROID_HOME/platforms
+    - name: Flutter 3.24.5
+      uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
+      with:
+        channel: stable
+        flutter-version: 3.24.5
+    - name: Патч Flutter (как в основной сборке)
+      run: |
+        F=$(dirname $(dirname $(which flutter)))
+        cd "$F"; git apply --check ${{ github.workspace }}/.github/patches/flutter_3.24.4_dropdown_menu_enableFilter.diff 2>/dev/null \
+          && git apply ${{ github.workspace }}/.github/patches/flutter_3.24.4_dropdown_menu_enableFilter.diff || echo "патч уже применён"
+    - name: Мост из прогона ${{ inputs.source_run }}
+      uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+      with:
+        name: bridge-artifact
+        path: ./
+        run-id: ${{ inputs.source_run }}
+        github-token: ${{ secrets.GITHUB_TOKEN }}
+    - name: APK того же прогона (источник нативных библиотек)
+      uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+      with:
+        pattern: WorkDesk-${{ inputs.version_name }}-android-a*
+        path: src-apk
+        merge-multiple: true
+        run-id: ${{ inputs.source_run }}
+        github-token: ${{ secrets.GITHUB_TOKEN }}
+    - name: Нативные библиотеки arm64-v8a и armeabi-v7a
+      run: |
+        J=flutter/android/app/src/main/jniLibs; rm -rf $J; mkdir -p $J
+        for apk in src-apk/*.apk; do
+          python3 -I - "$apk" "$J" <<'PY'
+        import sys, zipfile, os
+        apk, out = sys.argv[1:3]
+        z = zipfile.ZipFile(apk)
+        for n in z.namelist():
+            p = n.split('/')
+            if len(p) == 3 and p[0] == 'lib' and p[1] in ('arm64-v8a', 'armeabi-v7a') and p[2].endswith('.so') \
+               and p[2] not in ('libapp.so', 'libflutter.so'):
+                os.makedirs(f'{out}/{p[1]}', exist_ok=True)
+                open(f'{out}/{p[1]}/{p[2]}', 'wb').write(z.read(n))
+        PY
+        done
+        ls -lR $J
+        test -f $J/arm64-v8a/librustdesk.so && test -f $J/armeabi-v7a/librustdesk.so
+    - name: Ключ загрузки (тот же, что у APK на сайте)
+      env:
+        ANDROID_SIGNING_KEY: ${{ secrets.ANDROID_SIGNING_KEY }}
+        KS_PASSWORD: ${{ secrets.ANDROID_KEY_STORE_PASSWORD }}
+        KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        KEY_ALIAS: ${{ secrets.ANDROID_ALIAS }}
+      run: |
+        test -n "$ANDROID_SIGNING_KEY" || { echo "нет секрета ANDROID_SIGNING_KEY"; exit 1; }
+        umask 077
+        printf '%s' "$ANDROID_SIGNING_KEY" | base64 -d > "$RUNNER_TEMP/upload.jks"
+        { echo "storeFile=$RUNNER_TEMP/upload.jks"; echo "storePassword=$KS_PASSWORD"; echo "keyAlias=$KEY_ALIAS"; echo "keyPassword=$KEY_PASSWORD"; } > flutter/android/key.properties
+    - name: Сборка AAB
+      run: |
+        sed -i "s/org.gradle.jvmargs=-Xmx1024M/org.gradle.jvmargs=-Xmx1536m/g" flutter/android/gradle.properties
+        # Google Play: minSdk 24 (APK на сайте остаются с 22)
+        sed -i "s/minSdkVersion 22/minSdkVersion 24/" flutter/android/app/build.gradle
+        grep -n minSdkVersion flutter/android/app/build.gradle
+        cd flutter
+        flutter pub get
+        flutter build appbundle --release --target-platform android-arm64,android-arm \
+          --build-number=${{ inputs.version_code }} --build-name=${{ inputs.version_name }} --dart-define=WORKDESK_PLAY=true
+        cp build/app/outputs/bundle/release/app-release.aab ../$AAB
+    - name: Проверка AAB (подпись, ABI, манифест, разрешения)
+      if: always()
+      run: |
+        rm -f "$RUNNER_TEMP/upload.jks" flutter/android/key.properties
+        test -f $AAB
+        { ls -l $AAB; sha256sum $AAB; keytool -printcert -jarfile $AAB | grep -E 'Owner|SHA1:|SHA256:'; } | tee report.txt
+        sha256sum $AAB > $AAB.sha256
+        unzip -l $AAB | grep -E 'base/lib/.*/librustdesk.so' | tee -a report.txt
+        curl -fsSL -o $RUNNER_TEMP/bundletool.jar https://github.com/google/bundletool/releases/download/1.17.2/bundletool-all-1.17.2.jar
+        java -jar $RUNNER_TEMP/bundletool.jar dump manifest --bundle $AAB > manifest.xml
+        grep -oE 'package="[^"]+"|android:versionCode="[^"]+"|android:versionName="[^"]+"|android:targetSdkVersion="[^"]+"|android:minSdkVersion="[^"]+"' manifest.xml | tee -a report.txt
+        echo "Разрешения:" | tee -a report.txt; grep -oE 'uses-permission[^>]*android:name="[^"]+"' manifest.xml | sed 's/.*android:name=//' | sort -u | tee -a report.txt
+        grep -q 'package="kz.workdesk.app"' manifest.xml
+        grep -q 'android:versionCode="${{ inputs.version_code }}"' manifest.xml
+        grep -q 'android:minSdkVersion="24"' manifest.xml
+        ! grep -qE 'BIND_ACCESSIBILITY_SERVICE|MANAGE_EXTERNAL_STORAGE|QUERY_ALL_PACKAGES|REQUEST_INSTALL_PACKAGES|SYSTEM_ALERT_WINDOW|REQUEST_IGNORE_BATTERY_OPTIMIZATIONS' manifest.xml
+    - name: Сохранить AAB
+      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+      with:
+        name: play-aab-${{ inputs.version_code }}
+        path: |
+          ${{ env.AAB }}
+          ${{ env.AAB }}.sha256
+          manifest.xml
+          report.txt
+        retention-days: 14
+
+  crash:
+    name: Краш-тест на эмуляторе Android 14
+    needs: aab
+    if: inputs.crash
+    runs-on: [self-hosted, wd-linux]
+    timeout-minutes: 60
+    steps:
+    - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+      with:
+        name: play-aab-${{ inputs.version_code }}
+        path: aab
+    - name: Эмулятор
+      run: |
+        export ANDROID_AVD_HOME=$RUNNER_TEMP/avd; mkdir -p $ANDROID_AVD_HOME
+        echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> $GITHUB_ENV
+        echo "$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator" >> $GITHUB_PATH
+        echo no | $ANDROID_HOME/cmdline-tools/latest/bin/avdmanager create avd -f -n play -k "system-images;android-34;google_apis;x86_64" -d pixel_6
+        nohup $ANDROID_HOME/emulator/emulator -avd play -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect -memory 2048 -cores 2 > $RUNNER_TEMP/emu.log 2>&1 &
+        echo $! > $RUNNER_TEMP/emu.pid
+        $ANDROID_HOME/platform-tools/adb wait-for-device
+        for i in $(seq 1 120); do [ "$($ANDROID_HOME/platform-tools/adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 5; done
+        $ANDROID_HOME/platform-tools/adb shell getprop sys.boot_completed
+        $ANDROID_HOME/platform-tools/adb shell settings put global window_animation_scale 0
+        $ANDROID_HOME/platform-tools/adb shell settings put global transition_animation_scale 0
+        $ANDROID_HOME/platform-tools/adb shell settings put global animator_duration_scale 0
+    - name: Установка из AAB (как выдаёт Play)
+      run: |
+        curl -fsSL -o $RUNNER_TEMP/bundletool.jar https://github.com/google/bundletool/releases/download/1.17.2/bundletool-all-1.17.2.jar
+        java -jar $RUNNER_TEMP/bundletool.jar build-apks --bundle aab/$AAB --output $RUNNER_TEMP/play.apks --connected-device --adb=$ANDROID_HOME/platform-tools/adb
+        java -jar $RUNNER_TEMP/bundletool.jar install-apks --apks $RUNNER_TEMP/play.apks --adb=$ANDROID_HOME/platform-tools/adb
+        adb shell pm list packages | grep kz.workdesk.app
+        adb shell dumpsys package kz.workdesk.app | grep -E 'versionCode|versionName' | head -2
+    - name: Краш-тест
+      run: |
+        mkdir -p shots; R=shots/crash-report.txt; : > $R; PKG=kz.workdesk.app; adb logcat -c
+        alive() { adb shell pidof $PKG >/dev/null 2>&1; }
+        check() { if alive; then echo "OK   $1" >> $R; else echo "FAIL $1" >> $R; fi; }
+        shot() { sleep "${2:-2}"; adb exec-out screencap -p > "shots/$1.png"; }
+        start() { adb shell am force-stop $PKG; sleep 2; adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null; sleep 15; }
+        start; shot 01-start 3; check "холодный запуск"
+        # вкладок Claude быть не должно, кнопка обновления ведёт в магазин (проверка по экрану - скриншоты)
+        adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml > shots/ui-start.xml || true
+        if grep -qi 'claude' shots/ui-start.xml; then echo "FAIL на экране есть Claude" >> $R; else echo "OK   вкладки Claude нет" >> $R; fi
+        for i in 1 2 3 4 5; do adb shell input tap 970 324; done; shot 02-empty-id 3; check "пустой ID и 5 нажатий"
+        adb shell input tap 400 324; adb shell input text 999999999; adb shell input keyevent 66; shot 03-unknown-id 12; check "несуществующий ID"
+        adb shell input keyevent 4
+        adb shell svc wifi disable; adb shell svc data disable; shot 04-offline 10; check "без сети"
+        adb shell svc wifi enable; adb shell svc data enable; shot 05-online 15; check "сеть вернулась"
+        adb shell settings put system accelerometer_rotation 0
+        adb shell settings put system user_rotation 1; shot 06-landscape 4; check "поворот"
+        adb shell settings put system user_rotation 0; shot 07-portrait 3
+        start; check "force-stop и холодный старт"
+        adb shell monkey -p $PKG --throttle 60 --pct-syskeys 0 --ignore-security-exceptions -v 3000 > shots/monkey.txt 2>&1 || true
+        sleep 3; tail -3 shots/monkey.txt >> $R
+        start; check "после monkey"
+        adb logcat -d > shots/logcat.txt
+        grep -E "FATAL EXCEPTION|ANR in kz.workdesk|Fatal signal.*kz.workdesk|CRASH: kz.workdesk" shots/logcat.txt > shots/crashes.txt || true
+        if [ -s shots/crashes.txt ]; then echo "FAIL падения в журнале: $(wc -l < shots/crashes.txt)" >> $R; else echo "OK   падений и ANR в журнале нет" >> $R; fi
+        cat $R
+        ! grep -q '^FAIL' $R
+    - name: Остановить эмулятор
+      if: always()
+      run: |
+        adb emu kill 2>/dev/null || true; sleep 5; kill $(cat $RUNNER_TEMP/emu.pid) 2>/dev/null || true
+        rm -rf $ANDROID_AVD_HOME
+    - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+      if: always()
+      with:
+        name: play-aab-${{ inputs.version_code }}-crash
+        path: shots
+        retention-days: 14

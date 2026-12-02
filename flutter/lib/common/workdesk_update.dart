@@ -10,6 +10,10 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../models/platform_model.dart';
 
+/// Сборка для Google Play (--dart-define=WORKDESK_PLAY=true): обновления только через магазин
+/// (правило Play и решение владельца 24.11), без вкладки Claude (Claude — только в платных клиентах WorkDesk AI).
+const bool kWorkdeskPlay = bool.fromEnvironment('WORKDESK_PLAY');
+
 String _workdeskPlatform() {
   if (Platform.isAndroid) return 'android';
   if (Platform.isWindows) return 'windows';
@@ -20,6 +24,14 @@ String _workdeskPlatform() {
 
 /// Проверяет обновление и показывает окно с результатом.
 Future<void> workdeskCheckUpdate(BuildContext context) async {
+  if (kWorkdeskPlay) {
+    // Обновление — только через Google Play: открываем страницу приложения в магазине
+    final market = Uri.parse('market://details?id=kz.workdesk.app');
+    if (!await launchUrl(market, mode: LaunchMode.externalApplication)) {
+      await launchUrl(Uri.parse('https://play.google.com/store/apps/details?id=kz.workdesk.app'), mode: LaunchMode.externalApplication);
+    }
+    return;
+  }
   final api = (await bind.mainGetApiServer()).trim();
   final buildDate = (await bind.mainGetBuildDate()).trim();
   String title;

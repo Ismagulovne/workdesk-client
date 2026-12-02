@@ -42,6 +42,7 @@ jobs:
       with:
         ref: ${{ inputs.ref }}
         clean: true
+        submodules: recursive  # build.gradle вызывает cargo metadata (rustls-platform-verifier-android)
     - name: Окружение (Java 17, Android SDK)
       run: |
         if [ -d /opt/android-sdk ] && [ -d /usr/lib/jvm/java-17-openjdk-amd64 ]; then
@@ -53,6 +54,7 @@ jobs:
         echo "$J/bin" >> $GITHUB_PATH
     - name: Проверка входных данных
       run: |
+        command -v cargo >/dev/null || { echo "нужен cargo (build.gradle: cargo metadata); на wd-linux его нет - hosted=true"; exit 1; }
         echo "${{ inputs.version_code }}" | grep -qE '^[0-9]+$' || { echo "versionCode - число"; exit 1; }
         [ "${{ inputs.version_code }}" -ge 102 ] || { echo "versionCode должен быть >= 102"; exit 1; }
         java -version 2>&1 | head -1; ls $ANDROID_HOME/platforms

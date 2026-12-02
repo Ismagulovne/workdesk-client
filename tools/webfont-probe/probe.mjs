@@ -22,6 +22,14 @@ for (const locale of ['ru-RU', 'en-US', 'kk-KZ']) {
     let v; Object.defineProperty(window, 'flutterCanvasKit', { configurable: true, get: () => v, set: x => { v = wrap(x); } });
   });
   await page.goto(url, { waitUntil: 'load' });
+  // /web/ закрыт входом консоли: служебная учётка CI (секреты WORKDESK_CI_USER/PASSWORD)
+  if (await page.locator('input[type=password]').count()) {
+    await page.locator('input:not([type=password]):not([type=hidden])').first().fill(process.env.CI_USER || '');
+    await page.locator('input[type=password]').fill(process.env.CI_PASSWORD || '');
+    await Promise.all([page.waitForLoadState('load'), page.locator('button[type=submit], form button').first().click()]);
+    await page.waitForTimeout(3000);
+    if (!page.url().includes('/web/')) await page.goto(url, { waitUntil: 'load' });
+  }
   await page.waitForTimeout(20000);
   await page.screenshot({ path: `shot-${locale}.png` });
   const counts = {}; for (const f of fonts) counts[f] = (counts[f] || 0) + 1;

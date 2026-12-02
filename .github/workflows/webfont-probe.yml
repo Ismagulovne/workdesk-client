@@ -24,15 +24,15 @@ jobs:
           npm init -y >/dev/null
           npm i playwright@1.49.1 >/dev/null
           npx playwright install --with-deps chromium >/dev/null
-          pip install fonttools==4.55.3 >/dev/null
       - name: Проба
         working-directory: tools/webfont-probe
         env:
           PROBE_URL: ${{ inputs.url }}
+          CI_USER: ${{ secrets.WORKDESK_CI_USER }}
+          CI_PASSWORD: ${{ secrets.WORKDESK_CI_PASSWORD }}
         run: |
           node probe.mjs
-          curl -fsS "${PROBE_URL}fonts/roboto/v20/KFOmCnqEu92Fr1Me5WZLCzYlKw.ttf" -o roboto.ttf
-          python3 missing.py probe.json roboto.ttf | tee -a "$GITHUB_STEP_SUMMARY"
+          node -e 'const d=require("./probe.json");for(const[l,r]of Object.entries(d))console.log(l,JSON.stringify(r.fonts),"строк:",r.texts.length)' | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

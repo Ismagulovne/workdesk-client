@@ -52,7 +52,8 @@ for (const [locale, tip] of runs) {
   const key = tip === null ? locale : `${locale} tip=${JSON.stringify(tip)}`;
   await page.screenshot({ path: `shot-${runs.findIndex(r => r[0] === locale && r[1] === tip)}.png` });
   const counts = {}; for (const f of fonts) counts[f] = (counts[f] || 0) + 1;
-  out[key] = { fonts: counts, texts: [...texts], logs: [...new Set(logs)] };
+  const label = await page.evaluate(() => document.getElementById('rd-source')?.textContent ?? '');
+  out[key] = { fonts: counts, texts: [...texts], logs: [...new Set(logs)], label };
   await browser.close();
 }
 fs.writeFileSync('probe.json', JSON.stringify(out, null, 1));

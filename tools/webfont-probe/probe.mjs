@@ -6,7 +6,7 @@ const url = process.env.PROBE_URL || 'https://workdesk.kz/web/';
 const out = {};
 // Варианты: обычный запуск по языкам и A/B для ru: строку empty_recent_tip подменяем в rustdesk-web-core.js
 const RU_TIP = 'Нет последних сеансов!\nПора спланировать новый.';
-const runs = [['ru-RU', null], ['en-US', null]];
+const runs = [['ru-RU', null], ['en-US', null], ['kk-KZ', null], ['uk-UA', null]];
 for (const [locale, tip] of runs) {
   const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
   const ctx = await browser.newContext({ locale, viewport: { width: 1280, height: 800 } });

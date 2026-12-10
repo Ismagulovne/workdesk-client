@@ -3,19 +3,20 @@
 # коммита, что и ref, поэтому Dart, мост и librustdesk.so согласованы. Подпись - ключом загрузки (секреты ANDROID_*).
 # Потом краш-тест на эмуляторе Android 14 (x86_64 + трансляция ARM): пустой и несуществующий ID, обрыв сети,
 # force-stop и холодный старт, поворот, monkey 3000 событий; падения (FATAL/ANR) валят прогон.
+# После успешной сборки и краш-теста AAB уходит в архив сборок projects.worktime.kz (проект workdesk, канал play-alpha).
 name: Google Play AAB (свой раннер)
 on:
   workflow_dispatch:
     inputs:
       ref:
         description: Ветка с исходниками Play-сборки
-        default: play-1.5.3
+        default: main
       source_run:
         description: Прогон CI, где собраны мост и Android-библиотеки для этого ref
         default: '45027310195'
       version_code:
         description: versionCode (больше прошлой загрузки в Play)
-        default: '102'
+        default: '103'
       version_name:
         default: 1.5.3
       crash:
@@ -241,3 +242,21 @@ jobs:
         name: play-aab-${{ inputs.version_code }}-crash
         path: shots
         retention-days: 14
+  archive:
+    name: В архив сборок (projects.worktime.kz)
+    needs: [aab, crash]
+    if: always() && needs.aab.result == 'success' && (needs.crash.result == 'success' || needs.crash.result == 'skipped')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+    - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+      with:
+        name: play-aab-${{ inputs.version_code }}
+        path: aab
+    - name: Загрузка
+      env:
+        WTB_TOKEN: ${{ secrets.WTB_TOKEN }}
+      run: |
+        test -n "$WTB_TOKEN" || { echo "нет секрета WTB_TOKEN"; exit 1; }
+        curl -fsS -H "Authorization: Bearer $WTB_TOKEN" https://projects.worktime.kz/api/v1/tool/wtb-upload -o "$RUNNER_TEMP/wtb"
+        python3 "$RUNNER_TEMP/wtb" aab/$AAB --project workdesk --channel play-alpha --version "${{ inputs.version_name }} (${{ inputs.version_code }})"

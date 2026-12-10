@@ -259,4 +259,4 @@ jobs:
       run: |
         test -n "$WTB_TOKEN" || { echo "нет секрета WTB_TOKEN"; exit 1; }
         curl -fsS -H "Authorization: Bearer $WTB_TOKEN" https://projects.worktime.kz/api/v1/tool/wtb-upload -o "$RUNNER_TEMP/wtb"
-        python3 "$RUNNER_TEMP/wtb" aab/$AAB --project workdesk --channel play-alpha --version "${{ inputs.version_name }} (${{ inputs.version_code }})"
+        python3 "$RUNNER_TEMP/wtb" aab/$AAB --project workdesk --channel play-alpha --version "${{ inputs.version_name }}"

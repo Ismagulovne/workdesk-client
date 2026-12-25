@@ -27,11 +27,11 @@ jobs:
         run: |
           cargo vendor --locked --versioned-dirs vendor > vendor-config.toml
           cat vendor-config.toml
-          du -sh vendor; ls vendor | wc -l
+          du -sh vendor; ls vendor | wc -l; du -s vendor/* | sort -rn | head -15
 
       - name: Archive
         run: |
-          REV=$(git rev-parse --short=8 HEAD^)
+          REV=284270cb
           tar --sort=name --owner=0 --group=0 --mtime='2026-12-25' -cf - vendor vendor-config.toml | xz -9 -T0 > workdesk-vendor-$REV.tar.xz
           sha256sum workdesk-vendor-$REV.tar.xz | tee workdesk-vendor-$REV.tar.xz.sha256
           ls -l workdesk-vendor-*

@@ -1,0 +1,44 @@
+name: Крейты для офлайн-сборки (cargo vendor)
+
+# Архив всех крейтов Cargo.lock без истории git: для сборки на машинах с медленным интернетом (MacBook, iOS-симулятор).
+# Ничего не собирает, не подписывает и не выпускает.
+on:
+  push:
+    branches: [ci-vendor-2512]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  vendor:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          submodules: recursive
+
+      - uses: dtolnay/rust-toolchain@e97e2d8cc328f1b50210efc529dca0028893a2d9 # v1
+        with:
+          toolchain: "1.75"
+
+      - name: cargo vendor
+        run: |
+          cargo vendor --locked --versioned-dirs vendor > vendor-config.toml
+          cat vendor-config.toml
+          du -sh vendor; ls vendor | wc -l
+
+      - name: Archive
+        run: |
+          REV=$(git rev-parse --short=8 HEAD^)
+          tar --sort=name --owner=0 --group=0 --mtime='2026-12-25' -cf - vendor vendor-config.toml | xz -9 -T0 > workdesk-vendor-$REV.tar.xz
+          sha256sum workdesk-vendor-$REV.tar.xz | tee workdesk-vendor-$REV.tar.xz.sha256
+          ls -l workdesk-vendor-*
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: workdesk-vendor
+          path: workdesk-vendor-*
+          retention-days: 3
+          compression-level: 0

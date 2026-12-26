@@ -24,6 +24,20 @@ sleep 25
 shot 00-start 1
 adb logcat -d | grep -iE "FATAL|SIGILL|AndroidRuntime" | tail -20 > "$OUT/logcat-start.txt" || true
 
+# Настройки, «О приложении» (AGPL и RustDesk) и окно входа - до сеанса, пока открыт главный экран
+$UI tap "Настройки|Settings|Баптаулар|Параметрлер" || adb shell input tap 810 2200
+shot 02-settings 3
+adb shell input swipe 540 1900 540 300 400; sleep 1
+adb shell input swipe 540 1900 540 300 400; sleep 1
+adb shell input swipe 540 1900 540 300 400
+shot 09-about 2
+adb shell input swipe 540 400 540 2000 300; sleep 1
+adb shell input swipe 540 400 540 2000 300; sleep 1
+adb shell input swipe 540 400 540 2000 300; sleep 1
+if $UI tap "Войти|Login|Кіру"; then sleep 3; adb shell input text "ivanov"; adb shell input keyevent 4; shot 03-login 2; adb shell input keyevent 4; sleep 2; fi
+$UI tap "Подключение|Connection|Қосылу" || adb shell input tap 270 2200
+sleep 2
+
 # Вкладка Claude (без входа — подсказка и кнопка входа на языке телефона)
 $UI tap "Claude" && shot 08-claude 3
 $UI tap "Подключение|Connection|Verbindung|Conexión|Connexion|接続|连接" || adb shell input tap 150 2230
@@ -49,15 +63,13 @@ adb shell input tap 540 1200
 sleep 3
 shot 07-session-tap 1
 
-# Выход из сеанса и главный экран с последним подключением
-adb shell input keyevent 4
+# Выход из сеанса (крестик слева на нижней панели) и главный экран с последним подключением
+adb shell input tap 63 2337
 sleep 2
-$UI tap "OK|ОК|Да|Yes" || true
+$UI tap "OK|ОК|Да|Yes|Иә" || true
 sleep 4
+adb shell input keyevent 4 || true
+sleep 2
 shot 01-home 2
-
-# Настройки и окно входа (в конце: диалог закрывать не нужно)
-$UI tap "Настройки|Settings" && shot 02-settings
-$UI tap "Войти|Login" && sleep 3 && adb shell input text "ivanov" && adb shell input keyevent 4 && shot 03-login 2
 adb logcat -d | grep -iE "FATAL|SIGILL|AndroidRuntime|flutter" | tail -40 > "$OUT/logcat.txt" || true
 ls -la "$OUT"

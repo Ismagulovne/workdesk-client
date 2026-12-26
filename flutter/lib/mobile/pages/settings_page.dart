@@ -11,6 +11,7 @@ import 'package:settings_ui/settings_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:url_launcher/url_launcher_string.dart';
 
+import '../../common/workdesk_strings.dart';
 import '../../common.dart';
 import '../../common/workdesk_update.dart';
 import '../../common/widgets/dialog.dart';
@@ -1065,7 +1066,7 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
                 onPressed: (context) async {
                   await launchUrl(Uri.parse(url));
                 },
-                title: Text(translate("Version: ") + version),
+                title: Text('${translate("Version")}: $version'),
                 value: Padding(
                   padding: EdgeInsets.symmetric(vertical: 8),
                   child: Text('workdesk.kz',
@@ -1076,7 +1077,7 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
                 leading: Icon(Icons.info)),
             SettingsTile(
                 onPressed: (context) => workdeskCheckUpdate(context),
-                title: Text('Проверить обновления'),
+                title: Text(wdTr('wd_check_updates')),
                 leading: Icon(Icons.system_update)),
             SettingsTile(
                 title: Text(translate("Build Date")),
@@ -1107,6 +1108,18 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
               onPressed: (context) =>
                   launchUrlString('https://workdesk.kz/privacy'),
               leading: Icon(Icons.privacy_tip),
+            ),
+            // WorkDesk: уведомление AGPL-3.0 и упоминание RustDesk мелким шрифтом
+            SettingsTile(
+              title: Text(wdTr('wd_license')),
+              value: Padding(
+                padding: EdgeInsets.symmetric(vertical: 8),
+                child: Text(wdTr('wd_rustdesk'),
+                    style: const TextStyle(fontSize: 11)),
+              ),
+              onPressed: (context) =>
+                  launchUrlString('https://workdesk.kz/source'),
+              leading: Icon(Icons.code),
             )
           ],
         ),
@@ -1213,9 +1226,9 @@ void showThemeSettings(OverlayDialogManager dialogManager) async {
 void showAbout(OverlayDialogManager dialogManager) {
   dialogManager.show((setState, close, context) {
     return CustomAlertDialog(
-      title: Text(translate('About RustDesk')),
+      title: Text(translate('About')),
       content: Wrap(direction: Axis.vertical, spacing: 12, children: [
-        Text('Version: $version'),
+        Text('${translate("Version")}: $version'),
         InkWell(
             onTap: () async {
               const url = 'https://workdesk.kz/';
@@ -1228,6 +1241,12 @@ void showAbout(OverlayDialogManager dialogManager) {
                     decoration: TextDecoration.underline,
                   )),
             )),
+        // WorkDesk: уведомление AGPL-3.0 и упоминание RustDesk мелким шрифтом
+        InkWell(
+            onTap: () => launchUrl(Uri.parse('https://workdesk.kz/source')),
+            child: Text(wdTr('wd_license'),
+                style: const TextStyle(fontSize: 12))),
+        Text(wdTr('wd_rustdesk'), style: const TextStyle(fontSize: 10)),
       ]),
       actions: [],
     );

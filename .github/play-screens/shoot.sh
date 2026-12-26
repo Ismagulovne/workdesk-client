@@ -34,7 +34,6 @@ shot 09-about 2
 adb shell input swipe 540 400 540 2000 300; sleep 1
 adb shell input swipe 540 400 540 2000 300; sleep 1
 adb shell input swipe 540 400 540 2000 300; sleep 1
-if $UI tap "Войти|Login|Кіру"; then sleep 3; adb shell input text "ivanov"; adb shell input keyevent 4; shot 03-login 2; adb shell input keyevent 4; sleep 2; fi
 $UI tap "Подключение|Connection|Қосылу" || adb shell input tap 270 2200
 sleep 2
 
@@ -71,5 +70,10 @@ sleep 4
 adb shell input keyevent 4 || true
 sleep 2
 shot 01-home 2
+
+# Окно входа - последним (диалог не закрываем)
+$UI tap "Настройки|Settings|Баптаулар|Параметрлер" || adb shell input tap 810 2200
+sleep 2
+$UI tap "Войти|Login|Кіру" && sleep 3 && adb shell input text "ivanov" && adb shell input keyevent 4 && shot 03-login 2
 adb logcat -d | grep -iE "FATAL|SIGILL|AndroidRuntime|flutter" | tail -40 > "$OUT/logcat.txt" || true
 ls -la "$OUT"

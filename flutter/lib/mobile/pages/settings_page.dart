@@ -1109,6 +1109,12 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
                   launchUrlString('https://workdesk.kz/privacy'),
               leading: Icon(Icons.privacy_tip),
             ),
+            // WorkDesk: удаление аккаунта (правило Google Play) - страница на сайте
+            SettingsTile(
+              title: Text(wdTr('wd_delete_account')),
+              onPressed: (context) => launchUrlString(wdDeleteAccountUrl()),
+              leading: Icon(Icons.person_remove),
+            ),
             // WorkDesk: уведомление AGPL-3.0 и упоминание RustDesk мелким шрифтом
             SettingsTile(
               title: Text(wdTr('wd_license')),

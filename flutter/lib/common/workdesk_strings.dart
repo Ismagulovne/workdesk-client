@@ -27,6 +27,12 @@ const Map<String, Map<String, String>> _kWorkdeskStrings = {
     'kk': 'Интернетке қосылым жоқ. Желіні тексеріп, қайталап көріңіз.',
     'en': 'No internet connection. Check your network and try again.',
   },
+  // Как заголовок утверждённой страницы workdesk.kz/delete-account (ru/en); документы для kk - на русском
+  'wd_delete_account': {
+    'ru': 'Удаление аккаунта WorkDesk',
+    'kk': 'Удаление аккаунта WorkDesk',
+    'en': 'Deleting a WorkDesk account',
+  },
   'wd_license': {
     'ru': 'AGPL-3.0, исходный код: workdesk.kz/source',
     'kk': 'AGPL-3.0, бастапқы код: workdesk.kz/source',
@@ -69,3 +75,7 @@ bool wdIsOfflineError(String text) {
       t.contains('nodename nor servname') ||
       t.contains('network is unreachable');
 }
+
+/// Страница удаления аккаунта на языке документов сайта (ru/kk/ky - русская редакция, иначе английская).
+String wdDeleteAccountUrl() =>
+    _workdeskLang() == 'en' ? 'https://workdesk.kz/en/delete-account' : 'https://workdesk.kz/delete-account';

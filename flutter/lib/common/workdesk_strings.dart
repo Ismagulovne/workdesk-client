@@ -30,7 +30,7 @@ const Map<String, Map<String, String>> _kWorkdeskStrings = {
   // Как заголовок утверждённой страницы workdesk.kz/delete-account (ru/en); документы для kk - на русском
   'wd_delete_account': {
     'ru': 'Удаление аккаунта WorkDesk',
-    'kk': 'Удаление аккаунта WorkDesk',
+    'kk': 'WorkDesk аккаунтын жою',
     'en': 'Deleting a WorkDesk account',
   },
   'wd_license': {

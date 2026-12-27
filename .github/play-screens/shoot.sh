@@ -68,12 +68,6 @@ adb shell dumpsys window displays | grep -iE "mCurrentRotation|cur=" | head -3 >
 adb shell input tap 1400 700
 sleep 3
 shot 02-session 2
-# кадр с клавиатурой (кнопка клавиатуры на нижней панели сеанса)
-adb shell input tap 315 1017
-sleep 4
-shot 05-keyboard 1
-adb shell dumpsys input_method | grep -q "mInputShown=true" && adb shell input keyevent 4
-sleep 2
 adb emu rotate || true; adb emu rotate || true; adb emu rotate || true
 adb shell settings put system accelerometer_rotation 0
 adb shell settings put system user_rotation 0

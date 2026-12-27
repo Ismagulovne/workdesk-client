@@ -63,6 +63,8 @@ for i in $(seq 1 60); do
 done
 test -n "$ID"
 sudo env HOME=/root workdesk --password "$PASS"
+# курсор держим в середине таблицы (иначе после подключения он в углу с подсказкой меню)
+nohup bash -c 'while true; do xdotool mousemove 1150 640; sleep 1; done' > /dev/null 2>&1 &
 echo "PEER_ID=$ID" >> "$GITHUB_ENV"
 echo "PEER_PASS=$PASS" >> "$GITHUB_ENV"
 sleep 20

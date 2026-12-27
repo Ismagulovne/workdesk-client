@@ -58,9 +58,15 @@ $UI tap "OK|ОК" || adb shell input keyevent 66
 sleep 20
 
 # 2. Сеанс альбомно: рабочий стол с таблицей
+adb shell settings put system accelerometer_rotation 1
+adb emu rotate || true
+sleep 3
 adb shell settings put system user_rotation 1
 sleep 8
+adb shell dumpsys window displays | grep -iE "mCurrentRotation|cur=" | head -3 > "$OUT/rotation.txt" || true
 shot 02-session 2
+adb emu rotate || true; adb emu rotate || true; adb emu rotate || true
+adb shell settings put system accelerometer_rotation 0
 adb shell settings put system user_rotation 0
 sleep 3
 
@@ -86,11 +92,17 @@ if [ -n "$REAL" ]; then
 fi
 adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1
 sleep 15
+# очистить поле ID (там номер демо-компьютера после подключения)
+adb shell input tap 828 326
+sleep 1
+# клавиатуру прячем, только если она открыта (иначе «назад» закроет приложение)
+adb shell dumpsys input_method | grep -q "mInputShown=true" && adb shell input keyevent 4
+sleep 1
 shot 01-home 2
 
 # 4. Передача файлов: долгое нажатие на карточку демо-компьютера -> «Передача файла»
-NAME=$($PEERS --name "$L")
-$UI longtap "$NAME" || adb shell input swipe 300 700 300 700 1200
+# меню карточки - кнопка «⋮» справа на первой карточке
+adb shell input tap 985 628
 sleep 2
 shot 06-menu 1
 if $UI tap "Передача файла|Transfer file|Файл тасымалдау|Файлды тасымалдау"; then

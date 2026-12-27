@@ -25,7 +25,8 @@ python3 "$GITHUB_WORKSPACE/.github/play-screens/demo-data.py" "$L" "$HOME/demo"
 
 # Панель XFCE без вопроса при первом запуске; LibreOffice без совета дня
 mkdir -p ~/.config/xfce4/xfconf/xfce-perchannel-xml ~/.config/libreoffice/4/user
-cp /etc/xdg/xfce4/panel/default.xml ~/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml
+# без кнопки пользователя (имени учётной записи раннера) на панели
+sed 's/value="actions"/value="separator"/' /etc/xdg/xfce4/panel/default.xml > ~/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml
 cat > ~/.config/libreoffice/4/user/registrymodifications.xcu <<'XCU'
 <?xml version="1.0" encoding="UTF-8"?>
 <oor:items xmlns:oor="http://openoffice.org/2001/registry" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
@@ -51,6 +52,7 @@ WIN=$(wmctrl -l | grep -i 'sheet\|xlsx' | head -1 | cut -d' ' -f1)
 sudo mkdir -p /root
 sudo cp -r "$HOME/demo/files/." /root/
 
+xdotool mousemove 1100 620 || true
 sudo -b env DISPLAY=:99 HOME=/root workdesk --server > host.log 2>&1
 PASS="Demo-$(openssl rand -hex 4)"
 echo "::add-mask::$PASS"

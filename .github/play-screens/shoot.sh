@@ -64,7 +64,16 @@ sleep 3
 adb shell settings put system user_rotation 1
 sleep 8
 adb shell dumpsys window displays | grep -iE "mCurrentRotation|cur=" | head -3 > "$OUT/rotation.txt" || true
+# нажатие в пустую ячейку: курсор уходит с меню «Приложения», подсказка исчезает
+adb shell input tap 1400 700
+sleep 3
 shot 02-session 2
+# кадр с клавиатурой (кнопка клавиатуры на нижней панели сеанса)
+adb shell input tap 315 1017
+sleep 4
+shot 05-keyboard 1
+adb shell dumpsys input_method | grep -q "mInputShown=true" && adb shell input keyevent 4
+sleep 2
 adb emu rotate || true; adb emu rotate || true; adb emu rotate || true
 adb shell settings put system accelerometer_rotation 0
 adb shell settings put system user_rotation 0
@@ -100,26 +109,12 @@ adb shell dumpsys input_method | grep -q "mInputShown=true" && adb shell input k
 sleep 1
 shot 01-home 2
 
-# 4. Передача файлов: долгое нажатие на карточку демо-компьютера -> «Передача файла»
-# меню карточки - кнопка «⋮» справа на первой карточке
-adb shell input tap 985 628
+# 4. Меню карточки выдуманного компьютера («Касса 2» и т. п., вторая карточка): видны функции
+adb shell input tap 985 825
+sleep 3
+shot 03-menu 1
+adb shell input keyevent 4
 sleep 2
-shot 06-menu 1
-if $UI tap "Передача файла|Transfer file|Файл тасымалдау|Файлды тасымалдау"; then
-  sleep 8
-  if $UI has "Пароль|Password|Құпия сөз"; then
-    adb shell input text "$PEER_PASS"; sleep 1
-    $UI tap "OK|ОК" || adb shell input keyevent 66
-  fi
-  sleep 12
-  shot 03-files 2
-  adb shell am force-stop $PKG
-  sleep 2
-  adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1
-  sleep 12
-else
-  adb shell input keyevent 4
-fi
 
 # 5. Окно входа над адресной книгой (четвёртый значок в ряду вкладок)
 adb shell input tap 399 478

@@ -717,7 +717,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     super.initState();
     _updateTimer = periodic_immediate(const Duration(seconds: 1), () async {
       await gFFI.serverModel.fetchID();
-      if (!isOutgoingOnly && _newIdTick++ % 10 == 0) {
+      if (!bind.isOutgoingOnly() && _newIdTick++ % 10 == 0) {
         _newIdNotice.value = await bind.mainWorkdeskNewIdNotice();
       }
       final error = await bind.mainGetError();

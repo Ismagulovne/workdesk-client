@@ -1496,7 +1496,10 @@ impl RendezvousMediator {
             if solving.is_empty() || *solving == self.host {
                 log::info!("UUID_MISMATCH received from {}", self.host);
                 Config::set_key_confirmed(false);
+                let old_id = Config::get_id();
                 Config::update_id();
+                // WorkDesk: отметка для уведомления о новом ID (только если ID действительно сменился)
+                crate::workdesk_new_id::record(&old_id, &Config::get_id());
                 *solving = self.host.clone();
             } else {
                 return Ok(());

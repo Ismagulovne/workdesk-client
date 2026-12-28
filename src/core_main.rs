@@ -468,6 +468,10 @@ pub fn core_main() -> Option<CoreMainAction> {
         } else if args[0] == "--get-id" {
             println!("{}", crate::ipc::get_id());
             return None;
+        } else if args[0] == "--workdesk-new-id-notice" {
+            // WorkDesk: то же, что окно программы вызывает раз в 10 с (строка под ID и одно уведомление)
+            println!("{}", crate::workdesk_new_id::notice());
+            return None;
         } else if args[0] == "--set-id" {
             if is_cli_setting_change_disabled() {
                 println!("Settings are disabled!");
@@ -875,6 +879,7 @@ fn is_user_main_ipc_scope_cli_command(args: &[String]) -> bool {
         Some("--password")
             | Some("--set-unlock-pin")
             | Some("--get-id")
+            | Some("--workdesk-new-id-notice")
             | Some("--set-id")
             | Some("--config")
             | Some("--option")

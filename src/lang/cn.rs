@@ -856,5 +856,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("WorkDesk session expired, sign in again", "WorkDesk 会话已过期，请重新登录"),
         ("No connection to the WorkDesk server", "无法连接到 WorkDesk 服务器"),
         ("Could not open the session", "无法打开会话"),
+        ("workdesk-new-id-title", "WorkDesk 新 ID"),
+        ("workdesk-new-id-text", "此电脑已获得新 ID：{}。重装系统或复制磁盘后会出现这种情况。请将新 ID 告知需要连接您的人。"),
     ].iter().cloned().collect();
 }

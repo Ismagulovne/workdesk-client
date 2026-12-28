@@ -856,5 +856,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("WorkDesk session expired, sign in again", "WorkDesk 세션이 만료되었습니다. 다시 로그인하세요"),
         ("No connection to the WorkDesk server", "WorkDesk 서버에 연결할 수 없습니다"),
         ("Could not open the session", "세션을 열 수 없습니다"),
+        ("workdesk-new-id-title", "새 WorkDesk ID"),
+        ("workdesk-new-id-text", "이 컴퓨터에 새 ID가 지정되었습니다: {}. 시스템을 다시 설치하거나 디스크를 복사한 후에 발생합니다. 연결하는 사람들에게 새 ID를 알려 주세요."),
     ].iter().cloned().collect();
 }

@@ -65,10 +65,40 @@ pub fn notice() -> String {
     String::new()
 }
 
+/// Windows: своё имя отправителя уведомления (AppUserModelID), иначе тост приходит от «Windows PowerShell».
+/// Ключ в ветке пользователя (окно программы работает от его имени); удаление программы убирает его у того,
+/// кто удаляет (get_before_uninstall), у остальных пользователей остаётся одна строка с именем «WorkDesk».
+#[cfg(target_os = "windows")]
+pub const AUMID: &str = "kz.workdesk.WorkDesk";
+
+#[cfg(target_os = "windows")]
+fn register_aumid() -> bool {
+    use winreg::{enums::HKEY_CURRENT_USER, RegKey};
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    let Ok((key, _)) = hkcu.create_subkey(format!("Software\\Classes\\AppUserModelId\\{}", AUMID)) else {
+        return false;
+    };
+    if key.set_value("DisplayName", &"WorkDesk").is_err() {
+        return false;
+    }
+    if let Some(dir) = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.to_path_buf())) {
+        let ico = dir.join("data").join("flutter_assets").join("assets").join("icon.ico");
+        if ico.exists() {
+            key.set_value("IconUri", &ico.to_string_lossy().to_string()).ok();
+        }
+    }
+    true
+}
+
 #[cfg(target_os = "windows")]
 fn show_system(title: &str, text: &str) {
     use tauri_winrt_notification::{Duration, Sound, Toast};
-    Toast::new(Toast::POWERSHELL_APP_ID)
+    // Не удалось записать своё имя - уведомление не показываем, остаётся строка в окне
+    if !register_aumid() {
+        hbb_common::log::warn!("AppUserModelId not registered, new-ID toast skipped");
+        return;
+    }
+    Toast::new(AUMID)
         .title(title)
         .text1(text)
         .sound(Some(Sound::Default))

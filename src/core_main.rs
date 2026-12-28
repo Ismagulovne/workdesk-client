@@ -267,7 +267,7 @@ pub fn core_main() -> Option<CoreMainAction> {
                         }
                     },
                 };
-                Toast::new(Toast::POWERSHELL_APP_ID)
+                Toast::new(crate::workdesk_new_id::toast_app_id())
                     .title(&config::APP_NAME.read().unwrap())
                     .text1(&translate(text))
                     .sound(Some(Sound::Default))
@@ -299,7 +299,7 @@ pub fn core_main() -> Option<CoreMainAction> {
                         translate("Installation failed!".to_string())
                     }
                 };
-                Toast::new(Toast::POWERSHELL_APP_ID)
+                Toast::new(crate::workdesk_new_id::toast_app_id())
                     .title(&config::APP_NAME.read().unwrap())
                     .text1(&text)
                     .sound(Some(Sound::Default))

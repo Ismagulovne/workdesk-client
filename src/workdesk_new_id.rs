@@ -72,7 +72,7 @@ pub fn notice() -> String {
 pub const AUMID: &str = "kz.workdesk.WorkDesk";
 
 #[cfg(target_os = "windows")]
-fn register_aumid() -> bool {
+pub fn register_aumid() -> bool {
     use winreg::{enums::HKEY_CURRENT_USER, RegKey};
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
     let Ok((key, _)) = hkcu.create_subkey(format!("Software\\Classes\\AppUserModelId\\{}", AUMID)) else {
@@ -88,6 +88,18 @@ fn register_aumid() -> bool {
         }
     }
     true
+}
+
+/// Имя отправителя для тостов установки и обновления (core_main): своё, если ключ записан; иначе прежнее
+/// POWERSHELL_APP_ID, чтобы человек всё равно увидел итог. Установка идёт от администратора, поэтому ключ
+/// ложится в HKCU того, от чьего имени идёт процесс: там же Windows его и ищет для этого тоста.
+#[cfg(target_os = "windows")]
+pub fn toast_app_id() -> &'static str {
+    if register_aumid() {
+        AUMID
+    } else {
+        tauri_winrt_notification::Toast::POWERSHELL_APP_ID
+    }
 }
 
 #[cfg(target_os = "windows")]

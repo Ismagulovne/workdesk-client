@@ -857,5 +857,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("No connection to the WorkDesk server", "WorkDesk серверімен байланыс жоқ"),
         ("Could not open the session", "Сеансты ашу мүмкін болмады"),
         ("Physical Keyboard Input Mode", "Физикалық пернетақта режимі"),
+        ("workdesk-new-id-title", "WorkDesk жаңа ID"),
+        ("workdesk-new-id-text", "Компьютер жаңа ID алды: {}. Бұл жүйені қайта орнатқаннан немесе дискіні көшіргеннен кейін болады. Сізге қосылатын адамдарға жаңа ID-ді хабарлаңыз."),
     ].iter().cloned().collect();
 }

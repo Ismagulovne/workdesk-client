@@ -29,6 +29,13 @@
 				</RegistryKey>
 			</Component>
 
+			<!-- WorkDesk: имя отправителя уведомлений (AppUserModelId) пишет сама программа в HKCU пользователя;
+			     при удалении убираем его у того, кто удаляет -->
+			<Component Id="Product.Registry.AumidCleanup" Guid="49456E8F-C408-4226-8E67-316CE5B0B0C5">
+				<RegistryValue Root="HKCU" Key="Software\$(var.Product)" Name="Aumid.Cleanup" Type="integer" Value="1" KeyPath="yes" />
+				<RemoveRegistryKey Root="HKCU" Key="Software\Classes\AppUserModelId\kz.workdesk.WorkDesk" Action="removeOnUninstall" />
+			</Component>
+
 			<Component Id="Product.Registry.DefaultIcon" Guid="6DBF2690-0955-4C6A-940F-634DDA503F49">
 				<RegistryKey Root="HKCR" Key="$(var.RegKeyRoot)\DefaultIcon">
 					<RegistryValue Type="string" Value='"[INSTALLFOLDER_INNER]$(var.Product).exe",0' />

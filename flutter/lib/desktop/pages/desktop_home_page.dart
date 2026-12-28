@@ -48,6 +48,9 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   var watchIsInputMonitoring = false;
   var watchIsCanRecordAudio = false;
   Timer? _updateTimer;
+  // WorkDesk: строка «новый ID» под ID (сутки после смены ID службой), обновляется раз в 10 с
+  final RxString _newIdNotice = ''.obs;
+  int _newIdTick = 0;
   bool isCardClosed = false;
 
   final RxBool _editHover = false.obs;
@@ -91,6 +94,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
       ),
       buildTip(context),
       if (!isOutgoingOnly) buildIDBoard(context),
+      if (!isOutgoingOnly) buildNewIdNotice(context),
       if (!isOutgoingOnly) buildPasswordBoard(context),
       FutureBuilder<Widget>(
         future: Future.value(
@@ -251,6 +255,18 @@ class _DesktopHomePageState extends State<DesktopHomePage>
         ],
       ),
     );
+  }
+
+  Widget buildNewIdNotice(BuildContext context) {
+    return Obx(() => _newIdNotice.value.isEmpty
+        ? const SizedBox.shrink()
+        : Container(
+            margin: const EdgeInsets.only(left: 29, right: 11, bottom: 8),
+            child: Text(
+              _newIdNotice.value,
+              style: TextStyle(fontSize: 12, color: MyTheme.accent),
+            ),
+          ));
   }
 
   Widget buildPopupMenu(BuildContext context) {
@@ -701,6 +717,9 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     super.initState();
     _updateTimer = periodic_immediate(const Duration(seconds: 1), () async {
       await gFFI.serverModel.fetchID();
+      if (!bind.isOutgoingOnly() && _newIdTick++ % 10 == 0) {
+        _newIdNotice.value = await bind.mainWorkdeskNewIdNotice();
+      }
       final error = await bind.mainGetError();
       if (systemError != error) {
         systemError = error;

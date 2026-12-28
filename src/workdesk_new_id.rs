@@ -23,7 +23,7 @@ pub fn record(old_id: &str, new_id: &str) {
     if old_id.is_empty() || new_id.is_empty() || old_id == new_id {
         return;
     }
-    log::info!("ID changed after UUID_MISMATCH, new-ID notice recorded");
+    hbb_common::log::info!("ID changed after UUID_MISMATCH, new-ID notice recorded");
     Config::set_option(OPTION.to_owned(), format!("{}|{}", new_id, now()));
 }
 

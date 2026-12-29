@@ -70,8 +70,15 @@ jobs:
           submodules: recursive
 
       - name: Install build runtime
+        # 20 минут: на macos-15-intel нет готового llvm, brew собирал его из исходников часами и падал на python@3.15
+        timeout-minutes: 20
         run: |
-          brew install llvm create-dmg
+          # brew-llvm keg-only и в PATH не попадает, bindgen берёт libclang из Xcode; на Intel ставим только create-dmg
+          if [ "${{ matrix.job.arch }}" = "x86_64" ]; then
+              brew install create-dmg
+          else
+              brew install llvm create-dmg
+          fi
           # pkg-config is handled in a separate step, because it may be already installed by `macos-latest`(14.7.1) runner
           if command -v pkg-config &>/dev/null; then
               echo "pkg-config is already installed"

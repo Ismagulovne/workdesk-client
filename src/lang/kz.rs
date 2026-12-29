@@ -433,7 +433,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Default View Style", "Әдепкі көрініс стилі"),
         ("Default Scroll Style", "Әдепкі айналдыру стилі"),
         ("Default Image Quality", "Әдепкі сурет сапасы"),
-        ("Default Codec", "Әдепкі codec"),
+        ("Default Codec", "Әдепкі кодек"),
         ("Bitrate", "Bitrate"),
         ("FPS", "FPS"),
         ("Auto", "Авто"),

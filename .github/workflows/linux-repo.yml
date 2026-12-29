@@ -10,9 +10,14 @@ on:
         description: Проверить установку с https://workdesk.kz/repo (а не собрать заново)
         type: boolean
         default: false
+      run_id:
+        description: Взять deb/rpm из артефактов прогона сборки (WorkDesk-*-linux-*), а не с сайта - до выкладки сайта
+        type: string
+        default: ''
 
 permissions:
   contents: read
+  actions: read
 
 env:
   KEY_FPR: BE9982B6842CD612148B54AA0DDC8DF694C15AB9
@@ -36,7 +41,22 @@ jobs:
       run: |
         echo "$KEY" | gpg --batch --import
         gpg --list-secret-keys --with-colons | grep -q "$KEY_FPR"
+    - name: Пакеты из прогона сборки
+      if: ${{ inputs.run_id != '' }}
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        mkdir -p in && cd in
+        for a in $(gh api "repos/${{ github.repository }}/actions/runs/${{ inputs.run_id }}/artifacts" --paginate --jq '.artifacts[].name' | grep -E '^WorkDesk-[0-9.]+-linux-(x86_64|aarch64)$'); do
+          gh run download "${{ inputs.run_id }}" -R "${{ github.repository }}" -n "$a" -D "$a"
+        done
+        find . -mindepth 2 -type f \( -name 'workdesk-*.deb' -o -name 'workdesk-*.rpm' \) -exec mv {} . \;
+        ls *.deb *.rpm
+        sha256sum *.deb *.rpm
+        for f in *.deb; do dpkg-deb -f "$f" Package Version Architecture; done
+        for f in *.rpm; do rpm -qp --qf '%{NAME} %{VERSION}-%{RELEASE} %{ARCH}\n' "$f"; done
     - name: Пакеты с workdesk.kz
+      if: ${{ inputs.run_id == '' }}
       run: |
         mkdir -p in && cd in
         curl -fsSL -A 'WorkDesk-CI-bot' https://workdesk.kz/download -o page.html

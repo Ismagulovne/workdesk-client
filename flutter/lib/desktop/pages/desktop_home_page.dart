@@ -586,6 +586,18 @@ class _DesktopHomePageState extends State<DesktopHomePage>
         return buildInstallCard("", "install_daemon_tip", "Install", () async {
           bind.mainIsInstalledDaemon(prompt: true);
         });
+      } else if (!isOutgoingOnly &&
+          !svcStopped.value &&
+          bind.mainIsInstalled() &&
+          bind.mainIsInstalledDaemon(prompt: false)) {
+        // WorkDesk: служба стоит - сказать, что программа запускается сама (утверждено владельцем 29.12.2026)
+        return Container(
+          margin: const EdgeInsets.only(left: 20, right: 11, top: 8, bottom: 8),
+          child: Text(wdTr('wd_mac_autostart'),
+              style: TextStyle(
+                  fontSize: 12,
+                  color: Theme.of(context).textTheme.titleLarge?.color?.withOpacity(0.6))),
+        );
       }
       //// Disable microphone configuration for macOS. We will request the permission when needed.
       // else if ((await osxCanRecordAudio() !=

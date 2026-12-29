@@ -13,7 +13,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Service is running", "Қызмет істеп тұр"),
         ("Service is not running", "Қызмет істемей тұр"),
         ("not_ready_status", "Дайын емес. Қосылымды тексеруді өтінеміз"),
-        ("Control Remote Desktop", "Қашықтағы жұмыс үстелін басқару"),
+        ("Control Remote Desktop", "Қашықтан басқару"),
         ("Transfer file", "Файл тасымалдау"),
         ("Connect", "Қосылу"),
         ("Recent sessions", "Соңғы сеанстар"),

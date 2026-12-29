@@ -389,12 +389,8 @@ fn localize_privilege_prompts(mut s: String) -> String {
     ] {
         let from = format!("\"{} {}\"", app, original);
         if s.contains(&from) {
-            // в строку AppleScript нельзя кавычки и обратную косую черту
-            let text: String = crate::lang::translate(key.to_owned())
-                .chars()
-                .filter(|c| *c != '"' && *c != '\\')
-                .collect();
-            s = s.replace(&from, &format!("\"{}\"", text));
+            // текст только из готовых строк lang (privilege_prompt), опасные символы вычищены
+            s = s.replace(&from, &format!("\"{}\"", crate::lang::privilege_prompt(key)));
         }
     }
     s

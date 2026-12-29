@@ -427,3 +427,58 @@ mod test {
         }
     }
 }
+
+/// WorkDesk: подпись окна пароля Mac (with prompt в .scpt, команды идут с правами администратора).
+/// Только три готовых ключа; символы - по белому списку (буквы, цифры, пробел, . , - ( ) « »), так что ни имя
+/// компьютера, ни путь, ни настройки не попадут в строку AppleScript, а кавычку или обратную косую черту не подставить.
+pub fn privilege_prompt(key: &str) -> String {
+    const KEYS: [&str; 3] = ["wd_mac_prompt_install", "wd_mac_prompt_uninstall", "wd_mac_prompt_update"];
+    if !KEYS.contains(&key) {
+        return "WorkDesk".to_owned();
+    }
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    let text = translate(key.to_owned());
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    let text = en::T.get(key).map(|s| s.to_string()).unwrap_or_default();
+    let text = applescript_safe(&text);
+    if text.trim().is_empty() {
+        "WorkDesk".to_owned()
+    } else {
+        text
+    }
+}
+
+pub fn applescript_safe(s: &str) -> String {
+    s.chars()
+        .filter(|c| c.is_alphanumeric() || matches!(c, ' ' | '.' | ',' | '-' | '(' | ')' | '«' | '»'))
+        .take(200)
+        .collect()
+}
+
+#[cfg(test)]
+mod workdesk_privilege_prompt_tests {
+    use super::*;
+
+    #[test]
+    fn prompts_are_ready_strings_and_safe() {
+        for key in ["wd_mac_prompt_install", "wd_mac_prompt_uninstall", "wd_mac_prompt_update"] {
+            for (lang, table) in [("en", en::T.deref()), ("ru", ru::T.deref()), ("kz", kz::T.deref())] {
+                let v = table.get(key).unwrap_or_else(|| panic!("нет {} в {}", key, lang));
+                assert_eq!(applescript_safe(v), *v, "{} {}: недопустимые символы", lang, key);
+            }
+            let p = privilege_prompt(key);
+            assert!(!p.contains('"') && !p.contains('\\') && !p.contains('\n'), "{}: {}", key, p);
+        }
+    }
+
+    #[test]
+    fn hostile_text_cannot_escape_applescript_string() {
+        let bad = "x\" & do shell script \"rm -rf /\" & \"\\\n$(id)`id`;|";
+        let s = applescript_safe(bad);
+        for c in ['"', '\\', '&', '$', '`', ';', '|', '/', '\n'] {
+            assert!(!s.contains(c), "{:?} остался в {:?}", c, s);
+        }
+        assert_eq!(privilege_prompt("anything else"), "WorkDesk");
+        assert_eq!(privilege_prompt("Build Date"), "WorkDesk");
+    }
+}

@@ -60,17 +60,17 @@ cp /usr/share/workdesk/files/workdesk.service /etc/systemd/system/workdesk.servi
 cp /usr/share/workdesk/files/workdesk.desktop /usr/share/applications/
 cp /usr/share/workdesk/files/workdesk-link.desktop /usr/share/applications/
 ln -sf /usr/share/workdesk/workdesk /usr/bin/workdesk
-systemctl daemon-reload
-systemctl enable workdesk
-systemctl start workdesk
-update-desktop-database
+if command -v systemctl >/dev/null 2>&1; then systemctl daemon-reload || true; fi
+if command -v systemctl >/dev/null 2>&1; then systemctl enable workdesk || true; fi
+if command -v systemctl >/dev/null 2>&1; then systemctl start workdesk || true; fi
+if command -v update-desktop-database >/dev/null 2>&1; then update-desktop-database || true; fi
 
 %preun
 case "$1" in
   0)
     # for uninstall
-    systemctl stop workdesk || true
-    systemctl disable workdesk || true
+    if command -v systemctl >/dev/null 2>&1; then systemctl stop workdesk || true; fi
+    if command -v systemctl >/dev/null 2>&1; then systemctl disable workdesk || true; fi
     rm /etc/systemd/system/workdesk.service || true
   ;;
   1)
@@ -88,7 +88,7 @@ case "$1" in
     rmdir /usr/share/workdesk || true
     rm /usr/share/applications/workdesk.desktop || true
     rm /usr/share/applications/workdesk-link.desktop || true
-    update-desktop-database
+    if command -v update-desktop-database >/dev/null 2>&1; then update-desktop-database || true; fi
   ;;
   1)
     # for upgrade

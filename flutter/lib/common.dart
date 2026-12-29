@@ -672,6 +672,7 @@ List<Locale> supportedLocales = const [
   Locale('eo'),
   Locale('tr'),
   Locale('kz'),
+  Locale('kk'),
   Locale('es'),
   Locale('nl'),
   Locale('nb'),
@@ -1121,7 +1122,7 @@ class CustomAlertDialog extends StatelessWidget {
         }
         return KeyEventResult.ignored;
       },
-      child: AlertDialog(
+      child: _wdSafeDialog(AlertDialog(
           scrollable: true,
           title: title,
           content: ConstrainedBox(
@@ -1133,10 +1134,13 @@ class CustomAlertDialog extends StatelessWidget {
           contentPadding:
               MyTheme.dialogContentPadding(actions: actions is List),
           actionsPadding: MyTheme.dialogActionsPadding(),
-          buttonPadding: MyTheme.dialogButtonPadding),
+          buttonPadding: MyTheme.dialogButtonPadding)),
     );
   }
 }
+
+// WorkDesk: на iPhone окна не заходят под строку состояния и «чёлку» (замечание симулятора 26.12, окно входа)
+Widget _wdSafeDialog(Widget dialog) => isIOS ? SafeArea(child: dialog) : dialog;
 
 Widget createDialogContent(String text) {
   final RegExp linkRegExp = RegExp(r'(https?://[^\s]+)');

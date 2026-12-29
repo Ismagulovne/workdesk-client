@@ -22,6 +22,11 @@ const Map<String, Map<String, String>> _kWorkdeskStrings = {
     'kk': 'Камераға рұқсат жоқ',
     'en': 'No camera access',
   },
+  'wd_based_on_rustdesk': {
+    'ru': 'Основано на RustDesk (AGPL-3.0). Исходный код',
+    'kk': 'RustDesk негізінде (AGPL-3.0). Бастапқы код',
+    'en': 'Based on RustDesk (AGPL-3.0). Source code',
+  },
   'wd_offline': {
     'ru': 'Нет подключения к интернету. Проверьте сеть и попробуйте снова.',
     'kk': 'Интернетке қосылым жоқ. Желіні тексеріп, қайталап көріңіз.',

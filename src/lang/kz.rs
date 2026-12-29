@@ -862,5 +862,6 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("wd_mac_prompt_install", "RustDesk қашықтан қол жеткізу қызметін орнатқысы келеді."),
         ("wd_mac_prompt_uninstall", "RustDesk өз қызметін тоқтатқысы келеді."),
         ("wd_mac_prompt_update", "RustDesk жаңартуды орнатқысы келеді."),
+        ("No permission", "Рұқсат жоқ"),
     ].iter().cloned().collect();
 }

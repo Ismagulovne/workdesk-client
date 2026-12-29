@@ -1075,6 +1075,8 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
                       )),
                 ),
                 leading: Icon(Icons.info)),
+            // iPhone: обновления только через App Store (правило 24.11), кнопку не показываем
+            if (!isIOS)
             SettingsTile(
                 onPressed: (context) => workdeskCheckUpdate(context),
                 title: Text(wdTr('wd_check_updates')),
@@ -1086,6 +1088,13 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
                   child: Text(_buildDate),
                 ),
                 leading: Icon(Icons.query_builder)),
+            // WorkDesk: строка о RustDesk мелким шрифтом (лицензия AGPL, решение владельца по ИС), ссылка на исходный код
+            SettingsTile(
+                onPressed: (context) => launchUrl(Uri.parse('https://workdesk.kz/source'),
+                    mode: LaunchMode.externalApplication),
+                title: Text(wdTr('wd_based_on_rustdesk'),
+                    style: const TextStyle(fontSize: 12)),
+                leading: Icon(Icons.code)),
             if (isAndroid && !bind.isOutgoingOnly())
               SettingsTile(
                   onPressed: (context) => onCopyFingerprint(_fingerprint),

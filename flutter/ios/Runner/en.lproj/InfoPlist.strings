@@ -1,0 +1,4 @@
+/* WorkDesk: подписи системных окон разрешений */
+"NSCameraUsageDescription" = "WorkDesk uses the camera to scan QR codes with server settings.";
+"NSPhotoLibraryUsageDescription" = "WorkDesk opens photos to read a QR code with server settings.";
+"NSMicrophoneUsageDescription" = "WorkDesk uses the microphone only for voice calls during a remote session.";

@@ -861,5 +861,6 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("wd_mac_prompt_install", ""),
         ("wd_mac_prompt_uninstall", ""),
         ("wd_mac_prompt_update", ""),
+        ("No permission", ""),
     ].iter().cloned().collect();
 }

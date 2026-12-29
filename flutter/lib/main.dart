@@ -547,7 +547,10 @@ class _AppState extends State<App> with WidgetsBindingObserver {
 Widget _keepScaleBuilder(BuildContext context, Widget? child) {
   return MediaQuery(
     data: MediaQuery.of(context).copyWith(
-      textScaler: TextScaler.linear(1.0),
+      // WorkDesk: на iPhone учитываем «Крупный шрифт» системы (до 1,35 - дальше ломается вёрстка), на компьютере - как было
+      textScaler: isIOS
+          ? MediaQuery.of(context).textScaler.clamp(minScaleFactor: 1.0, maxScaleFactor: 1.35)
+          : TextScaler.linear(1.0),
     ),
     child: child ?? Container(),
   );

@@ -44,9 +44,9 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>This app needs camera access to scan QR codes</string>
+	<string>WorkDesk uses the camera to scan QR codes with server settings.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>This app needs photo library access to get QR codes from image</string>
+	<string>WorkDesk opens photos to read a QR code with server settings.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
@@ -95,5 +95,33 @@
 	<true/>
 	<key>io.flutter.embedded_views_preview</key>
 	<true/>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>WorkDesk uses the microphone only for voice calls during a remote session.</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>en</string>
+		<string>ru</string>
+		<string>kk</string>
+		<string>uz</string>
+		<string>ky</string>
+		<string>uk</string>
+		<string>zh-Hans</string>
+		<string>zh-Hant</string>
+		<string>es</string>
+		<string>hi</string>
+		<string>ar</string>
+		<string>pt</string>
+		<string>fr</string>
+		<string>de</string>
+		<string>ja</string>
+		<string>tr</string>
+		<string>ko</string>
+		<string>id</string>
+		<string>vi</string>
+		<string>it</string>
+		<string>pl</string>
+		<string>he</string>
+		<string>fa</string>
+	</array>
 </dict>
 </plist>

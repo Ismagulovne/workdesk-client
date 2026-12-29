@@ -1,0 +1,4 @@
+/* WorkDesk: подписи системных окон разрешений */
+"NSCameraUsageDescription" = "WorkDesk сервер баптаулары бар QR-кодты сканерлеу үшін камераны пайдаланады.";
+"NSPhotoLibraryUsageDescription" = "WorkDesk сервер баптаулары бар QR-кодты оқу үшін фотоны ашады.";
+"NSMicrophoneUsageDescription" = "WorkDesk микрофонды тек сеанс кезіндегі дауыстық қоңырау үшін пайдаланады.";

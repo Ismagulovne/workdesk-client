@@ -91,7 +91,10 @@ class HomePageState extends State<HomePage> {
                 .toList(),
             currentIndex: _selectedIndex,
             type: BottomNavigationBarType.fixed,
-            selectedItemColor: MyTheme.accent, //
+            // WorkDesk: в тёмной теме фирменный фиолетовый почти не виден - светлый оттенок (контраст ~7:1)
+            selectedItemColor: Theme.of(context).brightness == Brightness.dark
+                ? const Color(0xFFA897FF)
+                : MyTheme.accent,
             unselectedItemColor: MyTheme.darkGray,
             onTap: (index) => setState(() {
               // close chat overlay when go chat page

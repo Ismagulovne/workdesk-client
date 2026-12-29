@@ -12,6 +12,10 @@ name: WorkDesk — проверка запуска Mac Intel
         description: ожидаемый SHA-256 dmg
         type: string
         default: 84c5cb9a658771411a67e9425d3d84324b6b59234fc86480ca6010bffb217971
+      allow_sip_off:
+        description: продолжать при выключенном SIP (у раннеров GitHub он выключен) - проверка тогда неполная
+        type: boolean
+        default: false
 permissions:
   actions: read
   contents: read
@@ -41,7 +45,10 @@ jobs:
       run: |
         sw_vers | tee -a "$OUT/result.txt"; uname -m | tee -a "$OUT/result.txt"
         csrutil status | tee -a "$OUT/result.txt"
-        csrutil status | grep -q enabled || { echo "::error::SIP выключен - проверка не годится"; exit 1; }
+        if ! csrutil status | grep -q 'status: enabled'; then
+          if [ "${{ inputs.allow_sip_off }}" = true ]; then echo "ВНИМАНИЕ: SIP выключен - проверка неполная (macOS с SIP строже к подписи)" | tee -a "$OUT/result.txt"
+          else echo "::error::SIP выключен - проверка не годится"; exit 1; fi
+        fi
     - name: Установка в /Applications
       run: |
         MNT=$(mktemp -d); hdiutil attach -readonly -nobrowse -mountpoint "$MNT" dmg/WorkDesk-1.5.4-x86_64.dmg >/dev/null

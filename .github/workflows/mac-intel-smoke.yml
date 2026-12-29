@@ -1,6 +1,6 @@
 # Проверка запуска готового dmg WorkDesk для Mac с Intel на macos-15-intel: SIP, установка, запуск, перезапуск, служба.
 # Снимки - с закрашенной левой панелью (ID и пароль), журналы программы не выгружаются.
-name: WorkDesk — проверка запуска Mac Intel
+name: WorkDesk — проверка запуска Mac (Intel или Apple M)
 'on':
   workflow_dispatch:
     inputs:
@@ -12,6 +12,11 @@ name: WorkDesk — проверка запуска Mac Intel
         description: ожидаемый SHA-256 dmg
         type: string
         default: 84c5cb9a658771411a67e9425d3d84324b6b59234fc86480ca6010bffb217971
+      arch:
+        description: архитектура dmg (x86_64 - раннер macos-15-intel, aarch64 - macos-15 на Apple M)
+        type: choice
+        options: [x86_64, aarch64]
+        default: x86_64
       allow_sip_off:
         description: продолжать при выключенном SIP (у раннеров GitHub он выключен) - проверка тогда неполная
         type: boolean
@@ -21,10 +26,11 @@ permissions:
   contents: read
 jobs:
   smoke:
-    runs-on: macos-15-intel
+    runs-on: ${{ inputs.arch == 'aarch64' && 'macos-15' || 'macos-15-intel' }}
     timeout-minutes: 30
     env:
       APP: /Applications/WorkDesk.app
+      ARCH: ${{ inputs.arch }}
       OUT: ${{ github.workspace }}/out
     steps:
     - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
@@ -37,8 +43,8 @@ jobs:
         GH_TOKEN: ${{ github.token }}
       run: |
         mkdir -p "$OUT" dmg
-        gh run download "${{ inputs.run_id }}" -R "$GITHUB_REPOSITORY" -n workdesk-macos-x86_64 -D dmg
-        S=$(shasum -a 256 dmg/WorkDesk-1.5.4-x86_64.dmg | cut -d' ' -f1)
+        gh run download "${{ inputs.run_id }}" -R "$GITHUB_REPOSITORY" -n workdesk-macos-${{ inputs.arch }} -D dmg
+        S=$(shasum -a 256 dmg/WorkDesk-1.5.4-${ARCH}.dmg | cut -d' ' -f1)
         echo "sha256 $S" | tee -a "$OUT/result.txt"
         [ "$S" = "${{ inputs.sha256 }}" ] || { echo "::error::SHA-256 не тот"; exit 1; }
     - name: SIP и система
@@ -51,7 +57,7 @@ jobs:
         fi
     - name: Установка в /Applications
       run: |
-        MNT=$(mktemp -d); hdiutil attach -readonly -nobrowse -mountpoint "$MNT" dmg/WorkDesk-1.5.4-x86_64.dmg >/dev/null
+        MNT=$(mktemp -d); hdiutil attach -readonly -nobrowse -mountpoint "$MNT" dmg/WorkDesk-1.5.4-${ARCH}.dmg >/dev/null
         ditto "$MNT/WorkDesk.app" "$APP"; hdiutil detach "$MNT" >/dev/null
         codesign --verify --deep --strict "$APP" && echo "подпись цела" | tee -a "$OUT/result.txt"
         xattr -l "$APP" | grep -c quarantine | sed 's/^/метка quarantine: /' | tee -a "$OUT/result.txt" || true
@@ -85,5 +91,5 @@ jobs:
     - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
       if: always()
       with:
-        name: mac-intel-smoke
+        name: mac-smoke-${{ inputs.arch }}
         path: out

@@ -95,12 +95,14 @@ jobs:
         sha256sum WorkDesk-1.5.3-x86_64.msi "$M154"
         C154=$(ls c154/*.exe | grep -i -E '/(rustdesk|workdesk)\.exe$' | head -1); echo "C154=$C154" >> $GITHUB_ENV
         # клиент 1.5.3 без установки: административная распаковка MSI
-        MSYS_NO_PATHCONV=1 cmd //c "msiexec /a WorkDesk-1.5.3-x86_64.msi /qn TARGETDIR=C:\\v153"
+        msi() { powershell -NoProfile -c "\$p = Start-Process msiexec -ArgumentList '$1' -Wait -PassThru; exit \$p.ExitCode"; }
+        declare -f msi > msi.sh
+        msi "/a \"$(cygpath -w "$PWD/WorkDesk-1.5.3-x86_64.msi")\" /qn TARGETDIR=C:\\v153"; echo "распаковка: код $?"
         C153=$(find /c/v153 -iname WorkDesk.exe | head -1); test -n "$C153"; echo "C153=$C153" >> $GITHUB_ENV
         echo "клиенты: $C154 | $C153"
     - name: Хост 1.5.3 (MSI, служба)
       run: |
-        MSYS_NO_PATHCONV=1 cmd //c "msiexec /i WorkDesk-1.5.3-x86_64.msi /qn /l*v i153.log"
+        . ./msi.sh; msi "/i \"$(cygpath -w "$PWD/WorkDesk-1.5.3-x86_64.msi")\" /qn"; echo "установка 1.5.3: код $?"
         W="/c/Program Files/WorkDesk/WorkDesk.exe"; test -f "$W"
         PASS="St-$(openssl rand -hex 6)"; echo "::add-mask::$PASS"
         for i in $(seq 1 60); do ID=$("$W" --get-id 2>/dev/null | tr -dc '0-9'); [ -n "$ID" ] && break; sleep 3; done
@@ -113,7 +115,7 @@ jobs:
       run: python .github/stand-154/conn.py "$C154" "$ID1" "$PASS" "win 1.5.4->1.5.3"
     - name: Установка 1.5.4 поверх 1.5.3
       run: |
-        MSYS_NO_PATHCONV=1 cmd //c "msiexec /i $(cygpath -w "$M154") /qn /l*v i154.log" ; echo "код $?"
+        . ./msi.sh; msi "/i \"$(cygpath -w "$PWD/$M154")\" /qn"; echo "установка 1.5.4 поверх: код $?"
         W="/c/Program Files/WorkDesk/WorkDesk.exe"
         powershell -NoProfile -c "(Get-Item 'C:\Program Files\WorkDesk\WorkDesk.exe').VersionInfo.ProductVersion"
         powershell -NoProfile -c "Get-ItemProperty HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* | ? DisplayName -like 'WorkDesk*' | % { \$_.DisplayName + ' ' + \$_.DisplayVersion }"

@@ -10,7 +10,7 @@ check() { # $1 - название шага, $2 - имя снимка
   ST=$("$APP/Contents/MacOS/WorkDesk" --workdesk-online-status 2>/dev/null | tail -1)
   echo "$1: статус $ST (>0 - «Готов»)" | tee -a "$OUT/result.txt"
   ./winrect > rect.txt; echo "$1: окон WorkDesk $(grep -c '^win' rect.txt)" | tee -a "$OUT/result.txt"
-  screencapture -x raw.png && python3 .github/mac-smoke/mask.py raw.png rect.txt "$OUT/$2.png" | tee -a "$OUT/result.txt"
+  screencapture -x raw.png && "$PY" .github/mac-smoke/mask.py raw.png rect.txt "$OUT/$2.png" | tee -a "$OUT/result.txt"
   rm -f raw.png
   if [ "$P" -gt 0 ] && [ "$C" = 0 ]; then echo "$1: пройдено" | tee -a "$OUT/result.txt"; else echo "$1: НЕ ПРОЙДЕНО" | tee -a "$OUT/result.txt"; fi
 }

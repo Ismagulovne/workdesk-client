@@ -56,7 +56,7 @@ jobs:
         codesign --verify --deep --strict "$APP" && echo "подпись цела" | tee -a "$OUT/result.txt"
         xattr -l "$APP" | grep -c quarantine | sed 's/^/метка quarantine: /' | tee -a "$OUT/result.txt" || true
         swiftc -O .github/mac-smoke/winrect.swift -o winrect
-        python3 -m pip install --quiet pillow
+        python3 -m venv "$RUNNER_TEMP/v" && "$RUNNER_TEMP/v/bin/pip" install --quiet pillow && echo "PY=$RUNNER_TEMP/v/bin/python3" >> "$GITHUB_ENV"
     - name: Запуск и перезапуск, по 60 с
       run: bash .github/mac-smoke/launch.sh
     - name: Служба (тем же сценарием install.scpt, sudo вместо окна пароля)
@@ -75,7 +75,7 @@ jobs:
         pgrep -fl "WorkDesk.app/Contents/MacOS/(WorkDesk|service)" | sed 's/^[0-9]* //' | sort | uniq -c | tee -a "$OUT/result.txt"
         ST=$("$APP/Contents/MacOS/WorkDesk" --workdesk-online-status 2>/dev/null | tail -1); echo "со службой: статус $ST" | tee -a "$OUT/result.txt"
         C=$(ls ~/Library/Logs/DiagnosticReports /Library/Logs/DiagnosticReports 2>/dev/null | grep -ci workdesk || true); echo "со службой: отчётов о падении $C" | tee -a "$OUT/result.txt"
-        ./winrect > rect.txt; screencapture -x raw.png && python3 .github/mac-smoke/mask.py raw.png rect.txt "$OUT/shot-3-service.png" | tee -a "$OUT/result.txt"; rm -f raw.png
+        ./winrect > rect.txt; screencapture -x raw.png && "$PY" .github/mac-smoke/mask.py raw.png rect.txt "$OUT/shot-3-service.png" | tee -a "$OUT/result.txt"; rm -f raw.png
     - name: Ошибки в журнале программы (цифры закрыты)
       if: always()
       run: |

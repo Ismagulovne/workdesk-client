@@ -1,7 +1,7 @@
 # WorkDesk для Mac: сборка на своём Mac (как собран WorkDesk-1.5.4-aarch64.dmg)
 
 dmg для Apple M (1.5.4, sha256 2f6688de4c46e9f70a81884660007445ed401d84b32f3de6f3c7979d2d47750f, дата сборки 2026-12-29 22:11) собран 29.12.2026 на Mac, а не на GitHub: у GitHub не нашлось сборщиков macOS arm64.
-Исходники - этот репозиторий, коммит 7fb2339b (ветка mac-brand, тег macos-1.5.4; после него меняются только .github)., hbb_common fae47e02, файлы моста - артефакт `bridge-artifact-flutter-3.44` прогона 52514168010 (тот же bridge.yml). Прежняя сборка 3163ee29 (коммит 4e52088b) не публикуется: в ней значок RustDesk.
+Исходники - этот репозиторий, коммит 7fb2339b (ветка mac-brand, тег macos-1.5.4; после него меняются только .github), hbb_common fae47e02, файлы моста - артефакт `bridge-artifact-flutter-3.44` прогона 52514168010 (тот же bridge.yml). Прежняя сборка 3163ee29 (коммит 4e52088b) не публикуется: в ней значок RustDesk.
 Окружение: macOS 27.3, Xcode 27.3, Rust 1.81.0, Flutter 3.44.9 (git, тег 3.44.9), vcpkg 9e593bb18ea69cc5095e012465dcd675a822ed0d, NASM 2.16.03, pkgconf 2.3.0.
 
 Порядок (B=/Volumes/wdbuild - отдельный том, исходники в $B/src на коммите 7fb2339b):

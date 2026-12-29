@@ -1014,6 +1014,11 @@ pub fn main_workdesk_new_id_notice() -> String {
     crate::workdesk_new_id::notice()
 }
 
+/// WorkDesk: на macOS - одно сообщение в окне о новом ID («заголовок\nтекст»), на других системах пусто
+pub fn main_workdesk_new_id_popup() -> String {
+    crate::workdesk_new_id::popup()
+}
+
 pub fn main_get_option(key: String) -> String {
     get_option(key)
 }

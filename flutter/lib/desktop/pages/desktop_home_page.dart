@@ -257,6 +257,22 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     );
   }
 
+  // macOS: сообщение о новом ID в окне вместо системного уведомления (один раз)
+  void _showNewIdDialog(String title, String text) {
+    gFFI.dialogManager.show((setState, close, context) {
+      return CustomAlertDialog(
+        title: Text(title),
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: Text(text),
+        ),
+        actions: [dialogButton('OK', onPressed: close)],
+        onSubmit: close,
+        onCancel: close,
+      );
+    }, tag: 'workdesk-new-id');
+  }
+
   Widget buildNewIdNotice(BuildContext context) {
     return Obx(() => _newIdNotice.value.isEmpty
         ? const SizedBox.shrink()
@@ -719,6 +735,13 @@ class _DesktopHomePageState extends State<DesktopHomePage>
       await gFFI.serverModel.fetchID();
       if (!bind.isOutgoingOnly() && _newIdTick++ % 10 == 0) {
         _newIdNotice.value = await bind.mainWorkdeskNewIdNotice();
+        if (isMacOS) {
+          final popup = await bind.mainWorkdeskNewIdPopup();
+          final i = popup.indexOf('\n');
+          if (i > 0) {
+            _showNewIdDialog(popup.substring(0, i), popup.substring(i + 1));
+          }
+        }
       }
       final error = await bind.mainGetError();
       if (systemError != error) {

@@ -90,6 +90,51 @@ const Map<String, Map<String, String>> _kWorkdeskStrings = {
     'it': 'Su Mac il servizio WorkDesk impedisce di sostituire l\'app. Prima della sostituzione: icona WorkDesk nella barra dei menu → «Arresta servizio». Dopo, apri WorkDesk e fai clic su «Installa» nella scheda del servizio.',
     'pl': 'Na Macu usługa WorkDesk nie pozwala zastąpić aplikacji. Przed zamianą: ikona WorkDesk na pasku menu → „Zatrzymaj usługę”. Po zamianie otwórz WorkDesk i kliknij „Zainstaluj” na karcie usługi.',
   },
+  'wd_claude_ask_command': {
+    'ru': 'Команда',
+    'kk': 'Команда',
+    'en': 'Command',
+  },
+  'wd_claude_ask_file': {
+    'ru': 'Файл',
+    'kk': 'Файл',
+    'en': 'File',
+  },
+  'wd_claude_ask_content': {
+    'ru': 'Содержимое',
+    'kk': 'Мазмұны',
+    'en': 'Content',
+  },
+  'wd_claude_ask_was': {
+    'ru': 'Было',
+    'kk': 'Бұрын',
+    'en': 'Before',
+  },
+  'wd_claude_ask_became': {
+    'ru': 'Стало',
+    'kk': 'Кейін',
+    'en': 'After',
+  },
+  'wd_claude_ask_hidden': {
+    'ru': 'В тексте есть невидимые символы ({n}), они отмечены ⟦U+…⟧. Проверьте внимательно.',
+    'kk': 'Мәтінде көрінбейтін таңбалар бар ({n}), олар ⟦U+…⟧ деп белгіленген. Мұқият тексеріңіз.',
+    'en': 'The text contains invisible characters ({n}), marked ⟦U+…⟧. Check carefully.',
+  },
+  'wd_claude_ask_scroll': {
+    'ru': 'Прокрутите до конца, чтобы разрешить',
+    'kk': 'Рұқсат беру үшін соңына дейін айналдырыңыз',
+    'en': 'Scroll to the end to allow',
+  },
+  'wd_claude_ask_closed': {
+    'ru': 'Вопрос закрыт: {reason}',
+    'kk': 'Сұрақ жабылды: {reason}',
+    'en': 'Question closed: {reason}',
+  },
+  'wd_claude_too_large': {
+    'ru': 'Ответ слишком большой, чтобы показать его на телефоне',
+    'kk': 'Жауап телефонда көрсету үшін тым үлкен',
+    'en': 'The response is too large to show on the phone',
+  },
   'wd_upd_banner': {
     'ru': 'Есть новая версия WorkDesk {version}.',
     'kk': 'WorkDesk-тің жаңа нұсқасы шықты: {version}.',

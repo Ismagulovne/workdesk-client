@@ -12,6 +12,7 @@ import '../../models/claude_model.dart';
 import '../../models/platform_model.dart';
 import 'home_page.dart';
 import 'claude_ask.dart';
+import 'claude_ask_logic.dart';
 import '../../common/workdesk_strings.dart';
 
 // Режимы разрешений; подписи переводятся через translate() (ключи в src/lang/*.rs)
@@ -167,8 +168,7 @@ class _ClaudeChatPageState extends State<ClaudeChatPage> {
   String? sid;
   bool busy = false;
   // Вопросы о разрешении - очередью, по одному окну; ответ всегда по id своего вопроса (агент 0.2)
-  final _asks = <Map<String, dynamic>>[];
-  String? _askId; // id вопроса в открытом окне
+  final _asks = AskQueue();
   BuildContext? _askCtx; // контекст открытого окна, чтобы закрыть его по ask_closed или обрыву связи
 
   @override
@@ -258,25 +258,45 @@ class _ClaudeChatPageState extends State<ClaudeChatPage> {
 
   /// Показывает следующий вопрос, если окно сейчас не открыто.
   Future<void> _nextAsk() async {
-    if (_askId != null || _asks.isEmpty || !mounted) return;
-    final m = _asks.removeAt(0);
+    if (!mounted) return;
+    final m = _asks.next();
+    if (m == null) return;
     final id = '${m['id']}';
-    _askId = id;
     final allow = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
       builder: (ctx) => ClaudeAskDialog(
         computer: widget.agent.title,
         tool: '${m['tool']}',
-        input: m['input'],
-        onOpen: (c) => _askCtx = c,
+        sections: describeInput(
+            m['input'],
+            AskLabels(
+              command: wdTr('wd_claude_ask_command'),
+              file: wdTr('wd_claude_ask_file'),
+              content: wdTr('wd_claude_ask_content'),
+              was: wdTr('wd_claude_ask_was'),
+              became: wdTr('wd_claude_ask_became'),
+            )),
+        texts: AskTexts(
+          title: translate('claude-allow-tool'),
+          allow: translate('claude-allow-tool'),
+          deny: translate('claude-deny-tool'),
+          computer: translate('Computer'),
+          scrollHint: wdTr('wd_claude_ask_scroll'),
+          hiddenWarning: (n) => wdTrArgs('wd_claude_ask_hidden', {'n': '$n'}),
+        ),
+        onOpen: (c) {
+          _askCtx = c;
+          // вопрос сняли до первого кадра окна (ask_closed, обрыв связи) - закрыть сразу
+          if (_asks.isClosed(id)) Navigator.of(c).pop(null);
+        },
       ),
     );
-    _askId = null;
     _askCtx = null;
-    if (allow != null && sid != null) {
+    _asks.done();
+    if (allow != null && sid != null && !_asks.isClosed(id)) {
       relay.send({'t': 'answer', 'sid': sid, 'id': id, 'allow': allow});
-      _add(_Item('info', '${m['tool']}: ${translate(allow ? 'claude-allowed' : 'claude-denied')}'));
+      _add(_Item('info', '${markHidden('${m['tool']}').text}: ${translate(allow ? 'claude-allowed' : 'claude-denied')}'));
       if (allow) setState(() => busy = true);
     }
     _nextAsk();
@@ -284,15 +304,13 @@ class _ClaudeChatPageState extends State<ClaudeChatPage> {
 
   /// Агент закрыл вопрос без ответа (срок, сеанс закрыт): убрать окно или вопрос из очереди и показать причину.
   void _askClosed(String id, String reason) {
-    _asks.removeWhere((a) => '${a['id']}' == id);
-    if (_askId == id && _askCtx != null && _askCtx!.mounted) Navigator.of(_askCtx!).pop(null);
-    _add(_Item('info', wdTrArgs('wd_claude_ask_closed', {'reason': reason.isEmpty ? '—' : reason})));
+    if (_asks.close(id) && _askCtx != null && _askCtx!.mounted) Navigator.of(_askCtx!).pop(null);
+    _add(_Item('info', wdTrArgs('wd_claude_ask_closed', {'reason': reason.isEmpty ? '—' : markHidden(reason).text})));
   }
 
   /// Обрыв связи или конец сеанса: все вопросы закрыты, нажимать уже нечего.
   void _closeAsks() {
-    _asks.clear();
-    if (_askCtx != null && _askCtx!.mounted) Navigator.of(_askCtx!).pop(null);
+    if (_asks.closeAll() && _askCtx != null && _askCtx!.mounted) Navigator.of(_askCtx!).pop(null);
   }
 
   void _send() {

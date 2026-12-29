@@ -1,5 +1,5 @@
 #!/bin/bash
-# Значки WorkDesk в сборке Mac: Dock (AppIcon.icns) и строка меню (PNG внутри библиотеки программы).
+# Значки WorkDesk в сборке Mac: Dock (AppIcon.icns), строка меню (PNG внутри библиотеки программы) и CFBundleVersion с датой сборки.
 # Запуск: .github/mac-icon-check.sh <путь к WorkDesk.app> [корень репозитория, по умолчанию .]
 # Работает на macOS и Linux (бандл из dmg можно достать 7z). Код выхода 1 - значок не тот.
 set -uo pipefail
@@ -68,5 +68,15 @@ if not found_new:
 sys.exit(1 if found_old or not found_new else 0)
 PY
 
-[ "$bad" = 0 ] && echo "ДА: значки WorkDesk (Dock и строка меню), значков RustDesk нет" || echo "НЕТ: значки не те"
+# 4) у каждой сборки свой CFBundleVersion: <номер pubspec>.<ГГГГММДД>.<ЧЧММ> (build.py), иначе macOS берёт старый значок из кеша
+python3 - "$APP/Contents/Info.plist" <<'PY' || bad=1
+import plistlib, re, sys
+v = str(plistlib.load(open(sys.argv[1], 'rb')).get('CFBundleVersion', ''))
+print('CFBundleVersion:', v)
+if not re.fullmatch(r'\d+\.20\d{6}\.\d{1,4}', v):
+    print('::error::CFBundleVersion без даты сборки (ждём <номер>.<ГГГГММДД>.<ЧЧММ>): ' + v)
+    sys.exit(1)
+PY
+
+[ "$bad" = 0 ] && echo "ДА: значки WorkDesk (Dock и строка меню), значков RustDesk нет" || echo "НЕТ: значки или номер сборки не те"
 exit "$bad"

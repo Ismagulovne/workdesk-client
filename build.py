@@ -935,6 +935,18 @@ def build_deb_from_folder(version, binary_folder, want_drm=False):
     os.chdir("..")
 
 
+def mac_build_number():
+    """CFBundleVersion для macOS: номер сборки из flutter/pubspec.yaml + дата и время сборки (три целых через точку)."""
+    base = '1'
+    with open('pubspec.yaml' if os.path.exists('pubspec.yaml') else 'flutter/pubspec.yaml', encoding='utf-8') as fh:
+        for line in fh:
+            m = re.match(r'^version:\s*[\d.]+\+(\d+)', line)
+            if m:
+                base = m.group(1)
+                break
+    return f"{base}.{time.strftime('%Y%m%d')}.{int(time.strftime('%H%M'))}"
+
+
 def build_flutter_dmg(version, features):
     if not skip_cargo:
         # set minimum osx build target, now is 10.14, which is the same as the flutter xcode project
@@ -948,9 +960,13 @@ def build_flutter_dmg(version, features):
     # so the universal-by-default ARCHS_STANDARD doesn't try to link a missing slice.
     # FLUTTER_XCODE_* env vars are forwarded to xcodebuild as build settings.
     mac_arch = 'arm64' if platform.machine().lower() in ('arm64', 'aarch64') else 'x86_64'
+    # WorkDesk: у каждой сборки свой CFBundleVersion (<номер из pubspec>.<ГГГГММДД>.<ЧЧММ>) и свежая дата бандла,
+    # иначе macOS после замены программы показывает закешированный старый значок (заход владельца 29.12.2026)
+    build_number = mac_build_number()
     system2(
-        f'FLUTTER_XCODE_ARCHS={mac_arch} FLUTTER_XCODE_ONLY_ACTIVE_ARCH=YES flutter build macos --release')
+        f'FLUTTER_XCODE_ARCHS={mac_arch} FLUTTER_XCODE_ONLY_ACTIVE_ARCH=YES flutter build macos --release --build-number={build_number}')
     system2('cp -rf ../target/release/service ./build/macos/Build/Products/Release/WorkDesk.app/Contents/MacOS/')
+    system2('touch ./build/macos/Build/Products/Release/WorkDesk.app ./build/macos/Build/Products/Release/WorkDesk.app/Contents/Info.plist')
     '''
     system2(
         "create-dmg --volname \"RustDesk Installer\" --window-pos 200 120 --window-size 800 400 --icon-size 100 --app-drop-link 600 185 --icon RustDesk.app 200 190 --hide-extension RustDesk.app rustdesk.dmg ./build/macos/Build/Products/Release/RustDesk.app")

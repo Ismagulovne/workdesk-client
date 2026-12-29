@@ -1,0 +1,82 @@
+# Проверка запуска готового dmg WorkDesk для Mac с Intel на macos-15-intel: SIP, установка, запуск, перезапуск, служба.
+# Снимки - с закрашенной левой панелью (ID и пароль), журналы программы не выгружаются.
+name: WorkDesk — проверка запуска Mac Intel
+'on':
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: прогон сборки с артефактом workdesk-macos-x86_64
+        type: string
+        default: '52533562919'
+      sha256:
+        description: ожидаемый SHA-256 dmg
+        type: string
+        default: 84c5cb9a658771411a67e9425d3d84324b6b59234fc86480ca6010bffb217971
+permissions:
+  actions: read
+  contents: read
+jobs:
+  smoke:
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    env:
+      APP: /Applications/WorkDesk.app
+      OUT: ${{ github.workspace }}/out
+    steps:
+    - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+      with:
+        sparse-checkout: |
+          .github/mac-smoke
+          src/platform/privileges_scripts
+    - name: dmg из прогона сборки, SHA-256
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        mkdir -p "$OUT" dmg
+        gh run download "${{ inputs.run_id }}" -R "$GITHUB_REPOSITORY" -n workdesk-macos-x86_64 -D dmg
+        S=$(shasum -a 256 dmg/WorkDesk-1.5.4-x86_64.dmg | cut -d' ' -f1)
+        echo "sha256 $S" | tee -a "$OUT/result.txt"
+        [ "$S" = "${{ inputs.sha256 }}" ] || { echo "::error::SHA-256 не тот"; exit 1; }
+    - name: SIP и система
+      run: |
+        sw_vers | tee -a "$OUT/result.txt"; uname -m | tee -a "$OUT/result.txt"
+        csrutil status | tee -a "$OUT/result.txt"
+        csrutil status | grep -q enabled || { echo "::error::SIP выключен - проверка не годится"; exit 1; }
+    - name: Установка в /Applications
+      run: |
+        MNT=$(mktemp -d); hdiutil attach -readonly -nobrowse -mountpoint "$MNT" dmg/WorkDesk-1.5.4-x86_64.dmg >/dev/null
+        ditto "$MNT/WorkDesk.app" "$APP"; hdiutil detach "$MNT" >/dev/null
+        codesign --verify --deep --strict "$APP" && echo "подпись цела" | tee -a "$OUT/result.txt"
+        xattr -l "$APP" | grep -c quarantine | sed 's/^/метка quarantine: /' | tee -a "$OUT/result.txt" || true
+        swiftc -O .github/mac-smoke/winrect.swift -o winrect
+        python3 -m pip install --quiet pillow
+    - name: Запуск и перезапуск, по 60 с
+      run: bash .github/mac-smoke/launch.sh
+    - name: Служба (тем же сценарием install.scpt, sudo вместо окна пароля)
+      run: |
+        fix() { sed -e 's/com\.carriez\.rustdesk/kz.workdesk.client/g' -e 's/com\.carriez\.RustDesk/kz.workdesk.WorkDesk/g' -e 's/rustdesk/workdesk/g' -e 's/RustDesk/WorkDesk/g' "$1"; }
+        D=/Library/LaunchDaemons/kz.workdesk.WorkDesk_service.plist; A=/Library/LaunchAgents/kz.workdesk.WorkDesk_server.plist
+        fix src/platform/privileges_scripts/daemon.plist | sudo tee "$D" >/dev/null; sudo chown root:wheel "$D"
+        fix src/platform/privileges_scripts/agent.plist | sudo tee "$A" >/dev/null; sudo chown root:wheel "$A"
+        grep -c WorkDesk "$D" "$A" | tee -a "$OUT/result.txt"
+        sudo mkdir -p /var/root/Library/Preferences/kz.workdesk.WorkDesk
+        sudo cp -f ~/Library/Preferences/kz.workdesk.WorkDesk/*.toml /var/root/Library/Preferences/kz.workdesk.WorkDesk/ 2>/dev/null || true
+        sudo launchctl bootstrap system "$D" || sudo launchctl load -w "$D"
+        sudo launchctl bootstrap gui/$(id -u) "$A" 2>/dev/null || launchctl load -w "$A" 2>/dev/null || true
+        sleep 60
+        sudo launchctl print system/kz.workdesk.WorkDesk_service 2>/dev/null | grep -E '^\s*(state|pid|last exit code)' | tee -a "$OUT/result.txt" || echo "служба: не найдена" | tee -a "$OUT/result.txt"
+        pgrep -fl "WorkDesk.app/Contents/MacOS/(WorkDesk|service)" | sed 's/^[0-9]* //' | sort | uniq -c | tee -a "$OUT/result.txt"
+        ST=$("$APP/Contents/MacOS/WorkDesk" --workdesk-online-status 2>/dev/null | tail -1); echo "со службой: статус $ST" | tee -a "$OUT/result.txt"
+        C=$(ls ~/Library/Logs/DiagnosticReports /Library/Logs/DiagnosticReports 2>/dev/null | grep -ci workdesk || true); echo "со службой: отчётов о падении $C" | tee -a "$OUT/result.txt"
+        ./winrect > rect.txt; screencapture -x raw.png && python3 .github/mac-smoke/mask.py raw.png rect.txt "$OUT/shot-3-service.png" | tee -a "$OUT/result.txt"; rm -f raw.png
+    - name: Ошибки в журнале программы (цифры закрыты)
+      if: always()
+      run: |
+        L=~/Library/Logs/WorkDesk
+        ls "$L" 2>/dev/null | head
+        grep -rhiE 'panic|crash|fatal|error' "$L" 2>/dev/null | sed -E 's/[0-9]{6,}/######/g' | cut -c1-200 | sort | uniq -c | sort -rn | head -30 | tee "$OUT/log-errors.txt" || true
+    - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+      if: always()
+      with:
+        name: mac-intel-smoke
+        path: out

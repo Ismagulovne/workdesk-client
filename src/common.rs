@@ -2519,8 +2519,18 @@ pub fn rustdesk_interval(i: Interval) -> ThrottledInterval {
 }
 
 // >>> WorkDesk: встроенные настройки и имя программы (сгенерировано prepare_fork.py)
+#[cfg(target_os = "macos")]
+pub const WORKDESK_MACOS_ORG: &str = "kz.workdesk";
+
 fn workdesk_builtin_config() {
     *config::APP_NAME.write().unwrap() = "WorkDesk".to_owned();
+    // macOS: свой ORG - папки настроек ~/Library/Preferences/kz.workdesk.WorkDesk и метки службы
+    // kz.workdesk.WorkDesk_service/_server (координатор 29.12.2026, до первого выпуска для Mac).
+    // Windows, Linux, Android и iOS остаются на com.carriez: там ORG в путях настроек и у людей уже стоит.
+    #[cfg(target_os = "macos")]
+    {
+        *config::ORG.write().unwrap() = WORKDESK_MACOS_ORG.to_owned();
+    }
     {
         let mut o = config::OVERWRITE_SETTINGS.write().unwrap();
         o.insert("custom-rendezvous-server".to_owned(), "server.hrgov.kz".to_owned());
@@ -2544,6 +2554,34 @@ fn workdesk_builtin_config() {
     }
 }
 // <<< WorkDesk
+
+#[cfg(test)]
+mod workdesk_org_tests {
+    // ORG меняется только на macOS; на остальных системах прежний com.carriez и прежние пути настроек
+    #[test]
+    fn org_only_changes_on_macos() {
+        super::workdesk_builtin_config();
+        let org = hbb_common::config::ORG.read().unwrap().clone();
+        #[cfg(target_os = "macos")]
+        assert_eq!(org, "kz.workdesk");
+        #[cfg(not(target_os = "macos"))]
+        assert_eq!(org, "com.carriez");
+        assert_eq!(*hbb_common::config::APP_NAME.read().unwrap(), "WorkDesk");
+        #[cfg(target_os = "windows")]
+        {
+            let p = hbb_common::config::Config::file().to_string_lossy().to_string();
+            assert!(p.ends_with("WorkDesk\\config\\WorkDesk.toml"), "{}", p);
+            assert!(!p.contains("kz.workdesk"), "{}", p);
+        }
+        #[cfg(target_os = "linux")]
+        {
+            let p = hbb_common::config::Config::file().to_string_lossy().to_string();
+            assert!(p.ends_with("/WorkDesk/WorkDesk.toml"), "{}", p);
+            assert!(!p.contains("kz.workdesk"), "{}", p);
+        }
+    }
+}
+
 pub fn load_custom_client() {
     workdesk_builtin_config();
     #[cfg(debug_assertions)]

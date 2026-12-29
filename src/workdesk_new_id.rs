@@ -134,15 +134,33 @@ fn show_system(title: &str, text: &str) {
     }
 }
 
+// macOS: системное уведомление через osascript приходит от «Редактора скриптов», а своё (UNUserNotificationCenter)
+// требует подписи Apple и разрешения человека. Поэтому на Mac - одно сообщение в главном окне WorkDesk: окно
+// забирает его через popup() (тот же процесс), повторно не показывается - флаг SHOWN выше.
+#[cfg(target_os = "macos")]
+static POPUP: std::sync::Mutex<Option<(String, String)>> = std::sync::Mutex::new(None);
+
 #[cfg(target_os = "macos")]
 fn show_system(title: &str, text: &str) {
-    let q = |s: &str| format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""));
-    let script = format!("display notification {} with title {}", q(text), q(title));
-    if let Ok(mut c) = std::process::Command::new("osascript").arg("-e").arg(script).spawn() {
-        std::thread::spawn(move || {
-            c.wait().ok();
-        });
+    if let Ok(mut p) = POPUP.lock() {
+        *p = Some((title.to_owned(), text.to_owned()));
     }
+}
+
+/// Окно программы: заголовок и текст сообщения один раз («заголовок\nтекст»), иначе пусто.
+#[cfg(target_os = "macos")]
+pub fn popup() -> String {
+    POPUP
+        .lock()
+        .ok()
+        .and_then(|mut p| p.take())
+        .map(|(t, x)| format!("{}\n{}", t, x))
+        .unwrap_or_default()
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn popup() -> String {
+    String::new()
 }
 
 #[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]

@@ -1,0 +1,125 @@
+# Стенд WorkDesk 1.5.3 <-> 1.5.4 (координатор 29.12.2026): соединение в обе стороны и установка 1.5.4 поверх 1.5.3
+# с сохранением ID и пароля. 1.5.3 - файлы с workdesk.kz/download, 1.5.4 - прогон 52469598330 (d6b0c052).
+# Только тестовые данные; ID и пароль маскируются и в вывод не пишутся.
+name: Стенд 1.5.3 - 1.5.4
+on:
+  push:
+    branches: [stand-154]
+permissions:
+  contents: read
+  actions: read
+env:
+  RUN154: 52469598330
+jobs:
+  linux:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    steps:
+    - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+      with:
+        sparse-checkout: .github/stand-154
+    - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+      with:
+        name: WorkDesk-1.5.4-linux-x86_64
+        path: pkg154
+        run-id: ${{ env.RUN154 }}
+        github-token: ${{ github.token }}
+    - name: Файлы 1.5.3 и 1.5.4, клиенты без установки
+      run: |
+        curl -fsSL -o workdesk-1.5.3-x86_64.deb https://workdesk.kz/download/workdesk-1.5.3-x86_64.deb
+        D154=$(ls pkg154/workdesk-1.5.4-x86_64.deb)
+        echo "D154=$D154" >> $GITHUB_ENV
+        sha256sum workdesk-1.5.3-x86_64.deb "$D154"
+        sudo dpkg-deb -x workdesk-1.5.3-x86_64.deb /opt/v153
+        sudo dpkg-deb -x "$D154" /opt/v154
+        ls /opt/v153/usr/share/workdesk/workdesk /opt/v154/usr/share/workdesk/workdesk
+        sudo apt-get update -y
+        sudo apt-get install -y xvfb xterm ./workdesk-1.5.3-x86_64.deb
+        dpkg-query -W workdesk
+    - name: Хост 1.5.3 (root, Xvfb)
+      run: |
+        sudo systemctl stop workdesk || true; sudo systemctl disable workdesk || true; sudo pkill -f 'workdesk --' || true
+        Xvfb :99 -screen 0 1280x800x24 -ac & sleep 2
+        DISPLAY=:99 xterm -geometry 100x30+10+10 -e bash -c 'echo stand; sleep 3600' &
+        sudo -b env DISPLAY=:99 HOME=/root workdesk --server > host153.log 2>&1
+        PASS="St-$(openssl rand -hex 6)"; echo "::add-mask::$PASS"
+        for i in $(seq 1 60); do ID=$(sudo env HOME=/root workdesk --get-id 2>/dev/null | tr -dc '0-9'); [ -n "$ID" ] && break; sleep 2; done
+        test -n "$ID"; echo "::add-mask::$ID"
+        sudo env HOME=/root workdesk --password "$PASS"
+        echo "PASS=$PASS" >> $GITHUB_ENV; echo "ID1=$ID" >> $GITHUB_ENV
+        echo "ДА  хост 1.5.3 готов, ID ${#ID} цифр"
+    - name: Клиент 1.5.4 -> хост 1.5.3
+      run: DISPLAY=:99 python3 .github/stand-154/conn.py /opt/v154/usr/share/workdesk/workdesk "$ID1" "$PASS" "1.5.4->1.5.3"
+    - name: Установка 1.5.4 поверх 1.5.3
+      run: |
+        sudo pkill -f 'workdesk --server' || true; sleep 2
+        sudo apt-get install -y "./$D154"
+        dpkg-query -W workdesk | grep -q '1\.5\.4' && echo "ДА  пакет 1.5.4"
+        sudo systemctl stop workdesk || true; sudo systemctl disable workdesk || true; sudo pkill -f 'workdesk --' || true; sleep 2
+        sudo -b env DISPLAY=:99 HOME=/root workdesk --server > host154.log 2>&1
+        for i in $(seq 1 60); do ID=$(sudo env HOME=/root workdesk --get-id 2>/dev/null | tr -dc '0-9'); [ -n "$ID" ] && break; sleep 2; done
+        [ "$ID" = "$ID1" ] && echo "ДА  ID после обновления тот же" || { echo "НЕТ: ID после обновления другой"; exit 1; }
+    - name: Клиент 1.5.3 -> хост 1.5.4 (прежний пароль)
+      run: DISPLAY=:99 python3 .github/stand-154/conn.py /opt/v153/usr/share/workdesk/workdesk "$ID1" "$PASS" "1.5.3->1.5.4"
+    - name: Журналы без ID
+      if: always()
+      run: for f in host153.log host154.log; do [ -f $f ] && sed -i "s/${ID1:-x}/<ID>/g" $f && grep -iE "error|panic" $f | tail -5 || true; done
+
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+    - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+      with:
+        sparse-checkout: .github/stand-154
+    - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+      with:
+        name: WorkDesk-1.5.4-windows-x64
+        path: w154
+        run-id: ${{ env.RUN154 }}
+        github-token: ${{ github.token }}
+    - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+      with:
+        name: WorkDesk-files-windows-x86_64
+        path: c154
+        run-id: ${{ env.RUN154 }}
+        github-token: ${{ github.token }}
+    - name: Файлы 1.5.3 и 1.5.4
+      run: |
+        ls w154
+        curl -fsSL -o WorkDesk-1.5.3-x86_64.msi https://workdesk.kz/download/WorkDesk-1.5.3-x86_64.msi
+        M154=$(ls w154/*.msi | head -1); echo "M154=$M154" >> $GITHUB_ENV
+        sha256sum WorkDesk-1.5.3-x86_64.msi "$M154"
+        C154=$(ls c154/*.exe | grep -i -E '/(rustdesk|workdesk)\.exe$' | head -1); echo "C154=$C154" >> $GITHUB_ENV
+        # клиент 1.5.3 без установки: административная распаковка MSI
+        MSYS_NO_PATHCONV=1 cmd //c "msiexec /a WorkDesk-1.5.3-x86_64.msi /qn TARGETDIR=C:\\v153"
+        C153=$(find /c/v153 -iname WorkDesk.exe | head -1); test -n "$C153"; echo "C153=$C153" >> $GITHUB_ENV
+        echo "клиенты: $C154 | $C153"
+    - name: Хост 1.5.3 (MSI, служба)
+      run: |
+        MSYS_NO_PATHCONV=1 cmd //c "msiexec /i WorkDesk-1.5.3-x86_64.msi /qn /l*v i153.log"
+        W="/c/Program Files/WorkDesk/WorkDesk.exe"; test -f "$W"
+        PASS="St-$(openssl rand -hex 6)"; echo "::add-mask::$PASS"
+        for i in $(seq 1 60); do ID=$("$W" --get-id 2>/dev/null | tr -dc '0-9'); [ -n "$ID" ] && break; sleep 3; done
+        test -n "$ID"; echo "::add-mask::$ID"
+        "$W" --password "$PASS"
+        echo "PASS=$PASS" >> $GITHUB_ENV; echo "ID1=$ID" >> $GITHUB_ENV
+        echo "ДА  хост 1.5.3 готов, ID ${#ID} цифр"
+    - name: Клиент 1.5.4 -> хост 1.5.3
+      env: { PYTHONIOENCODING: utf-8 }
+      run: python .github/stand-154/conn.py "$C154" "$ID1" "$PASS" "win 1.5.4->1.5.3"
+    - name: Установка 1.5.4 поверх 1.5.3
+      run: |
+        MSYS_NO_PATHCONV=1 cmd //c "msiexec /i $(cygpath -w "$M154") /qn /l*v i154.log" ; echo "код $?"
+        W="/c/Program Files/WorkDesk/WorkDesk.exe"
+        powershell -NoProfile -c "(Get-Item 'C:\Program Files\WorkDesk\WorkDesk.exe').VersionInfo.ProductVersion"
+        powershell -NoProfile -c "Get-ItemProperty HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* | ? DisplayName -like 'WorkDesk*' | % { \$_.DisplayName + ' ' + \$_.DisplayVersion }"
+        sleep 10
+        for i in $(seq 1 60); do ID=$("$W" --get-id 2>/dev/null | tr -dc '0-9'); [ -n "$ID" ] && break; sleep 3; done
+        [ "$ID" = "$ID1" ] && echo "ДА  ID после обновления тот же" || { echo "НЕТ: ID после обновления другой"; exit 1; }
+    - name: Клиент 1.5.3 -> хост 1.5.4 (прежний пароль)
+      env: { PYTHONIOENCODING: utf-8 }
+      run: python .github/stand-154/conn.py "$C153" "$ID1" "$PASS" "win 1.5.3->1.5.4"

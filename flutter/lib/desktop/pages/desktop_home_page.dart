@@ -7,6 +7,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/common/widgets/animated_rotation_widget.dart';
+import 'package:flutter_hbb/common/workdesk_strings.dart';
+import 'package:flutter_hbb/common/workdesk_update.dart';
 import 'package:flutter_hbb/common/widgets/custom_password.dart';
 import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/desktop/pages/connection_page.dart';
@@ -51,6 +53,9 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   // WorkDesk: строка «новый ID» под ID (сутки после смены ID службой), обновляется раз в 10 с
   final RxString _newIdNotice = ''.obs;
   int _newIdTick = 0;
+  // WorkDesk: строка «Есть новая версия» под ID (проверка не чаще раза в сутки)
+  final _updateNotice = Rxn<WorkdeskUpdateNotice>();
+  Timer? _updateNoticeTimer;
   bool isCardClosed = false;
 
   final RxBool _editHover = false.obs;
@@ -95,6 +100,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
       buildTip(context),
       if (!isOutgoingOnly) buildIDBoard(context),
       if (!isOutgoingOnly) buildNewIdNotice(context),
+      if (!isOutgoingOnly) buildUpdateNotice(context),
       if (!isOutgoingOnly) buildPasswordBoard(context),
       FutureBuilder<Widget>(
         future: Future.value(
@@ -286,6 +292,46 @@ class _DesktopHomePageState extends State<DesktopHomePage>
               style: TextStyle(fontSize: 12, color: MyTheme.accent),
             ),
           ));
+  }
+
+  Widget buildUpdateNotice(BuildContext context) {
+    return Obx(() {
+      final n = _updateNotice.value;
+      if (n == null) return const SizedBox.shrink();
+      final small = TextButton.styleFrom(
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          minimumSize: const Size(0, 28),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap);
+      return Container(
+        margin: const EdgeInsets.only(left: 29, right: 11, bottom: 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(wdTrArgs('wd_upd_banner', {'version': n.version}),
+                style: TextStyle(fontSize: 12, color: MyTheme.accent)),
+            Wrap(spacing: 4, children: [
+              TextButton(
+                  style: small,
+                  onPressed: () => launchUrl(Uri.parse(n.page), mode: LaunchMode.externalApplication),
+                  child: Text(wdTr('wd_upd_download'), style: const TextStyle(fontSize: 12))),
+              TextButton(
+                  style: small,
+                  onPressed: () async {
+                    await workdeskUpdateLater(n);
+                    _updateNotice.value = null;
+                  },
+                  child: Text(wdTr('wd_upd_later'), style: const TextStyle(fontSize: 12))),
+            ]),
+          ],
+        ),
+      );
+    });
+  }
+
+  Future<void> _refreshUpdateNotice() async {
+    if (bind.isOutgoingOnly()) return;
+    final n = await workdeskUpdateNotice();
+    if (mounted) _updateNotice.value = n;
   }
 
   Widget buildPopupMenu(BuildContext context) {
@@ -734,6 +780,9 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   @override
   void initState() {
     super.initState();
+    // проверка сразу и потом раз в час (сам сервер спрашивается не чаще раза в сутки)
+    _refreshUpdateNotice();
+    _updateNoticeTimer = Timer.periodic(const Duration(hours: 1), (_) => _refreshUpdateNotice());
     _updateTimer = periodic_immediate(const Duration(seconds: 1), () async {
       await gFFI.serverModel.fetchID();
       if (!bind.isOutgoingOnly() && _newIdTick++ % 10 == 0) {
@@ -920,6 +969,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     _uniLinksSubscription?.cancel();
     Get.delete<RxBool>(tag: 'stop-service');
     _updateTimer?.cancel();
+    _updateNoticeTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }

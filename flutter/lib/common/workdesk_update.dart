@@ -2,6 +2,7 @@
 // Сервер WorkDesk отдает последнюю сборку для платформы: GET <api-server>/api/workdesk/update?platform=...
 // Сравнение — по дате сборки (у всех сборок одна версия RustDesk), скачивание — в системном браузере.
 import 'dart:convert';
+import 'dart:ffi' show Abi;
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -13,6 +14,12 @@ import '../models/platform_model.dart';
 /// Сборка для Google Play (--dart-define=WORKDESK_PLAY=true): обновления только через магазин
 /// (правило Play и решение владельца 24.11). Вкладка Claude — только в WorkDesk AI (kWorkdeskAi).
 const bool kWorkdeskPlay = bool.fromEnvironment('WORKDESK_PLAY');
+
+/// Процессор сборки: arm64 или x86_64 (сервер подбирает dmg для Mac; остальным не мешает)
+String _workdeskArch() {
+  final a = Abi.current().toString();
+  return a.endsWith('arm64') ? 'arm64' : a.endsWith('x64') ? 'x86_64' : a.split('_').last;
+}
 
 String _workdeskPlatform() {
   if (Platform.isAndroid) return 'android';
@@ -41,7 +48,7 @@ Future<void> workdeskCheckUpdate(BuildContext context) async {
   try {
     if (api.isEmpty) throw Exception('не задан сервер');
     final r = await http
-        .get(Uri.parse('$api/api/workdesk/update?platform=${_workdeskPlatform()}'))
+        .get(Uri.parse('$api/api/workdesk/update?platform=${_workdeskPlatform()}&arch=${_workdeskArch()}'))
         .timeout(const Duration(seconds: 15));
     if (r.statusCode != 200) throw Exception('HTTP ${r.statusCode}');
     final d = jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;

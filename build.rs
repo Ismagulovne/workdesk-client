@@ -91,6 +91,10 @@ fn install_android_deps() {
 }
 
 fn main() {
+    // WorkDesk: BUILD_DATE пишется в src/version.rs при каждом запуске build.rs, а cargo запускает его
+    // только при смене Cargo.toml/build.rs. build.py задаёт WORKDESK_BUILD_STAMP заново на каждую сборку,
+    // поэтому повторная сборка в том же дереве получает новую дату (по ней программа видит обновление).
+    println!("cargo:rerun-if-env-changed=WORKDESK_BUILD_STAMP");
     hbb_common::gen_version();
     install_android_deps();
     #[cfg(all(windows, feature = "inline"))]

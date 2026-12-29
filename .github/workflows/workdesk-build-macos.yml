@@ -321,6 +321,8 @@ jobs:
             fail "в plist бандла есть com.carriez или RustDesk.app"
           fi
           if find "$MNT/WorkDesk.app" | grep -iE 'carriez|RustDesk\.app'; then fail "в путях бандла com.carriez или RustDesk.app"; fi
+          # значки Dock и строки меню - WorkDesk, не RustDesk (значок RustDesk ушёл в сборки 3163ee29 и 84c5cb9a)
+          bash .github/mac-icon-check.sh "$MNT/WorkDesk.app" . || fail "значки в WorkDesk.app не WorkDesk"
           echo "ДА: WorkDesk.app, kz.workdesk.client, без RustDesk.app и com.carriez"
 
       - name: Подпись dmg и заверение Apple (только с секретами)

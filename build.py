@@ -13,6 +13,10 @@ import re
 import subprocess
 import argparse
 import sys
+import time
+
+# WorkDesk: новая отметка на каждую сборку - build.rs перезапускается и пишет новую BUILD_DATE (src/version.rs)
+os.environ['WORKDESK_BUILD_STAMP'] = str(time.time_ns())
 from pathlib import Path
 
 # Captured at import, while cwd is still the repo root: before Python 3.9 the main script's __file__

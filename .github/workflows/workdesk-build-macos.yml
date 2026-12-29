@@ -183,6 +183,9 @@ jobs:
           fi
           head -n 100 "${VCPKG_ROOT}/buildtrees/ffmpeg/build-${{ matrix.job.vcpkg-triplet }}-rel-out.log" || true
 
+      - name: Кодеки vcpkg - не новее macOS 12.3
+        run: bash .github/macos-minos-check.sh 12.3 "$VCPKG_ROOT/installed/${{ matrix.job.vcpkg-triplet }}/lib"
+
       - name: Show version information (Rust, cargo, Clang)
         shell: bash
         run: |
@@ -195,14 +198,17 @@ jobs:
 
       - name: Build rustdesk
         run: |
-          if [ "${{ matrix.job.target }}" = "aarch64-apple-darwin" ]; then
-            MIN_MACOS_VERSION="12.3"
+          # минимальная macOS 12.3 у обеих сборок (Apple и Intel): её и обещаем на сайте; кодеки vcpkg - через res/vcpkg-triplets
+          MIN_MACOS_VERSION="12.3"
+          export MACOSX_DEPLOYMENT_TARGET=${MIN_MACOS_VERSION} FLUTTER_XCODE_MACOSX_DEPLOYMENT_TARGET=${MIN_MACOS_VERSION}
+          {
             sed -i -e "s/MACOSX_DEPLOYMENT_TARGET\=[0-9]*.[0-9]*/MACOSX_DEPLOYMENT_TARGET=${MIN_MACOS_VERSION}/" build.py
             sed -i -e "s/platform :osx, '.*'/platform :osx, '${MIN_MACOS_VERSION}'/" flutter/macos/Podfile
             sed -i -e "s/osx_minimum_system_version = \"[0-9]*.[0-9]*\"/osx_minimum_system_version = \"${MIN_MACOS_VERSION}\"/" Cargo.toml
             sed -i -e "s/MACOSX_DEPLOYMENT_TARGET = [0-9]*.[0-9]*;/MACOSX_DEPLOYMENT_TARGET = ${MIN_MACOS_VERSION};/" flutter/macos/Runner.xcodeproj/project.pbxproj
             echo "MACOSX_DEPLOYMENT_TARGET=${MIN_MACOS_VERSION}" >> "$GITHUB_ENV"
-          fi
+          }
+          git diff --stat -- build.py flutter/macos/Podfile Cargo.toml flutter/macos/Runner.xcodeproj/project.pbxproj
           ./build.py --flutter --hwcodec --unix-file-copy-paste ${{ matrix.job.extra-build-args }}
 
       - name: WorkDesk для Claude Code (MCP) — проверка на macOS
@@ -263,6 +269,14 @@ jobs:
             ! grep -q 'get-task-allow' <<<"$E" || { echo "::error::$B: в entitlements get-task-allow"; exit 1; }
           done
           echo "ДА: подпись цела, у ad-hoc нет runtime и get-task-allow"
+
+      - name: Минимальная macOS 12.3 у всего бандла
+        run: |
+          APP=./flutter/build/macos/Build/Products/Release/WorkDesk.app
+          M=$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$APP/Contents/Info.plist")
+          echo "LSMinimumSystemVersion = $M"
+          [ "$M" = 12.3 ] || { echo "::error::LSMinimumSystemVersion $M, нужно 12.3"; exit 1; }
+          bash .github/macos-minos-check.sh 12.3 "$APP/Contents/MacOS" "$APP/Contents/Frameworks"
 
       - name: create dmg
         run: |

@@ -8,7 +8,7 @@
 1. `flutter config --no-enable-swift-package-manager`; правка `_setFramesEnabledState(false);` в `packages/flutter/lib/src/scheduler/binding.dart` (шаг «Workaround for flutter issue»).
 2. `bash .github/patches/apply_flutter_3.44_source_patches.sh` (нужен GNU sed).
 3. Файлы моста из артефакта в корень репозитория.
-4. vcpkg: `.github/vcpkg-downloads/*.patch` в `$VCPKG_ROOT/downloads`, `vcpkg install --x-install-root=$VCPKG_ROOT/installed`, с `VCPKG_OSX_DEPLOYMENT_TARGET=12.3`.
+4. vcpkg: `.github/vcpkg-downloads/*.patch` в `$VCPKG_ROOT/downloads`, `vcpkg install --x-install-root=$VCPKG_ROOT/installed`, с `VCPKG_OSX_DEPLOYMENT_TARGET=12.3` (в репозитории это задают `res/vcpkg-triplets/arm64-osx.cmake` и `x64-osx.cmake`).
 5. Минимальная macOS 12.3: те же четыре правки, что в шаге «Build rustdesk» (build.py, Podfile, Cargo.toml, project.pbxproj), `MACOSX_DEPLOYMENT_TARGET=12.3`; для Pods под Xcode 27 ещё `FLUTTER_XCODE_MACOSX_DEPLOYMENT_TARGET=12.3` (Xcode 27 не принимает 10.13-10.15).
 6. `./build.py --flutter --hwcodec --unix-file-copy-paste --screencapturekit`.
 7. Подпись ad-hoc без hardened runtime (как шаг «Подпись ad-hoc без сертификата»):

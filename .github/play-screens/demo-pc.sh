@@ -14,7 +14,7 @@ sudo apt-get update -y
 sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
   xvfb dbus-x11 xfce4 xfce4-terminal xfwm4 xfdesktop4 xfce4-panel thunar \
   libreoffice-calc $L10N fonts-dejavu fonts-noto-core wmctrl xdotool locales python3-openpyxl \
-  ./pkg/workdesk-1.5.3-x86_64.deb
+  ./pkg/workdesk-1.5.4-x86_64.deb
 sudo locale-gen "$LANGV"
 sudo systemctl stop workdesk || true
 sudo systemctl disable workdesk || true

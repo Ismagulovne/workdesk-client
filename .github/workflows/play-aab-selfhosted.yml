@@ -18,7 +18,7 @@ on:
         description: versionCode (больше прошлой загрузки в Play)
         default: '103'
       version_name:
-        default: 1.5.3
+        default: 1.5.4
       crash:
         description: Краш-тест на эмуляторе
         type: boolean

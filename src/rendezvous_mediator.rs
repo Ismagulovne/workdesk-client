@@ -97,6 +97,53 @@ fn ws_fallback_active() -> bool {
     WS_FALLBACK_SINCE.lock().unwrap().is_some()
 }
 
+// Last frame received over the second channel (the server sends a heartbeat every 12 s).
+// None while the channel is not connected: cleared on every exit from it.
+static SECOND_CHANNEL_LAST_RECV: std::sync::Mutex<Option<Instant>> = std::sync::Mutex::new(None);
+const SECOND_CHANNEL_FRESH_MS: u128 = 40_000;
+// Status value written while the device is online only through the second channel
+const SECOND_CHANNEL_LATENCY: i64 = 50_000;
+
+fn second_channel_seen(at: Option<Instant>) {
+    *SECOND_CHANNEL_LAST_RECV.lock().unwrap() = at;
+}
+
+fn second_channel_alive() -> bool {
+    second_channel_fresh(*SECOND_CHANNEL_LAST_RECV.lock().unwrap(), Instant::now())
+}
+
+fn second_channel_fresh(last: Option<Instant>, now: Instant) -> bool {
+    last.map(|t| now.saturating_duration_since(t).as_millis() < SECOND_CHANNEL_FRESH_MS)
+        .unwrap_or(false)
+}
+
+/// The status UDP may write when it gets no answer: "ready" while the second channel really
+/// answers; "not connected" when UDP has already been switched off as silent and the second
+/// channel is gone too; otherwise the UDP value (0 - connecting, -1 - not connected).
+fn udp_no_answer_status(udp_value: i64, fallback: bool, channel_alive: bool) -> i64 {
+    if channel_alive {
+        SECOND_CHANNEL_LATENCY
+    } else if fallback {
+        -1
+    } else {
+        udp_value
+    }
+}
+
+fn udp_no_answer_latency(udp_value: i64) -> i64 {
+    udp_no_answer_status(udp_value, ws_fallback_active(), second_channel_alive())
+}
+
+/// After the UDP attempt ends the status is reset; keep it as the second channel says.
+fn keep_status_after_reset() {
+    if !ws_fallback_active() && !second_channel_alive() {
+        return;
+    }
+    for host in Config::get_rendezvous_servers() {
+        Config::update_latency(&check_port(&host, RENDEZVOUS_PORT), udp_no_answer_latency(0));
+    }
+}
+
 /// A request for this device that already came over the other channel a moment ago.
 fn is_duplicate_request(msg: &Option<rendezvous_message::Union>) -> bool {
     let key: Vec<u8> = match msg {
@@ -453,6 +500,7 @@ impl RendezvousMediator {
                 server.write().unwrap().close_connections();
             }
             Config::reset_online();
+            keep_status_after_reset();
             let timeout = *timeout.read().unwrap();
             // Subscribe before checking the flag so a restart cannot miss the wait.
             let restarted = MANUAL_RESTART_NOTIFY.notified();
@@ -588,7 +636,7 @@ impl RendezvousMediator {
                         if timeout {
                             fails += 1;
                             if fails >= MAX_FAILS2 {
-                                Config::update_latency(&host, -1);
+                                Config::update_latency(&host, udp_no_answer_latency(-1));
                                 old_latency = 0;
                                 if last_dns_check.elapsed().as_millis() as i64 > DNS_INTERVAL {
                                     // in some case of network reconnect (dial IP network),
@@ -601,7 +649,7 @@ impl RendezvousMediator {
                                     last_dns_check = Instant::now();
                                 }
                             } else if fails >= MAX_FAILS1 {
-                                Config::update_latency(&host, 0);
+                                Config::update_latency(&host, udp_no_answer_latency(0));
                                 old_latency = 0;
                             }
                         }
@@ -787,7 +835,13 @@ impl RendezvousMediator {
             let host = Config::get_rendezvous_servers().into_iter().next().unwrap_or_default();
             if !skip {
                 if let Some(url) = second_channel_url(&host) {
-                    if let Err(err) = Self::run_second_channel(server.clone(), host, url).await {
+                    let res = Self::run_second_channel(server.clone(), host.clone(), url).await;
+                    // any exit: the channel no longer keeps the device online
+                    second_channel_seen(None);
+                    if ws_fallback_active() {
+                        Config::update_latency(&check_port(&host, RENDEZVOUS_PORT), -1);
+                    }
+                    if let Err(err) = res {
                         log::debug!("second channel: {err}");
                     }
                 }
@@ -816,11 +870,12 @@ impl RendezvousMediator {
                 res = conn.next() => {
                     last_recv = Instant::now();
                     let bytes = res.ok_or_else(|| anyhow::anyhow!("second channel closed by the server"))??;
+                    second_channel_seen(Some(last_recv));
                     if bytes.is_empty() {
                         conn.send_bytes(bytes::Bytes::new()).await?;
                         if ws_fallback_active() {
                             // UDP is silent: this channel is what keeps the device online
-                            Config::update_latency(&host, 50_000);
+                            Config::update_latency(&host, SECOND_CHANNEL_LATENCY);
                         }
                         continue;
                     }
@@ -1959,6 +2014,28 @@ mod tests {
         SHOULD_EXIT, TCP_PUNCHES, UDP_PUNCHES,
     };
     use hbb_common::protobuf::Message as _;
+
+    #[test]
+    fn second_channel_keeps_status_only_while_it_answers() {
+        use super::{second_channel_fresh, udp_no_answer_status, SECOND_CHANNEL_LATENCY};
+        let now = Instant::now();
+        let ago = |s: u64| now.checked_sub(Duration::from_secs(s));
+        // the server heartbeat comes every 12 s
+        assert!(second_channel_fresh(ago(12), now));
+        assert!(second_channel_fresh(ago(39), now));
+        assert!(!second_channel_fresh(ago(41), now));
+        assert!(!second_channel_fresh(None, now));
+        // UDP silent, second channel answers: "ready" is kept, whatever UDP would write
+        assert_eq!(udp_no_answer_status(0, true, true), SECOND_CHANNEL_LATENCY);
+        assert_eq!(udp_no_answer_status(-1, true, true), SECOND_CHANNEL_LATENCY);
+        assert_eq!(udp_no_answer_status(-1, false, true), SECOND_CHANNEL_LATENCY);
+        // both silent after the switch: "not connected", not "connecting"
+        assert_eq!(udp_no_answer_status(0, true, false), -1);
+        assert_eq!(udp_no_answer_status(-1, true, false), -1);
+        // UDP not switched off yet and no second channel: as before
+        assert_eq!(udp_no_answer_status(0, false, false), 0);
+        assert_eq!(udp_no_answer_status(-1, false, false), -1);
+    }
 
     #[tokio::test]
     async fn manual_restart_interrupts_retry_wait() {

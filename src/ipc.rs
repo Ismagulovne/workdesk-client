@@ -1743,6 +1743,18 @@ where
     }
 }
 
+/// WorkDesk: status of the ID server connection as the window shows it
+/// (>0 ready, 0 connecting, -1 not connected); None when the service does not answer.
+#[tokio::main(flavor = "current_thread")]
+pub async fn get_online_status() -> Option<i64> {
+    let mut c = connect(1_000, "").await.ok()?;
+    c.send(&Data::OnlineStatus(None)).await.ok()?;
+    match c.next_timeout(1_000).await {
+        Ok(Some(Data::OnlineStatus(Some((x, _))))) => Some(x),
+        _ => None,
+    }
+}
+
 #[tokio::main(flavor = "current_thread")]
 pub async fn get_config(name: &str) -> ResultType<Option<String>> {
     get_config_async(name, 1_000).await

@@ -468,6 +468,13 @@ pub fn core_main() -> Option<CoreMainAction> {
         } else if args[0] == "--get-id" {
             println!("{}", crate::ipc::get_id());
             return None;
+        } else if args[0] == "--workdesk-online-status" {
+            // WorkDesk: the window's status as a number (ready >0, connecting 0, not connected -1)
+            match crate::ipc::get_online_status() {
+                Some(x) => println!("{x}"),
+                None => println!("no-service"),
+            }
+            return None;
         } else if args[0] == "--workdesk-new-id-notice" {
             // WorkDesk: то же, что окно программы вызывает раз в 10 с (строка под ID и одно уведомление)
             println!("{}", crate::workdesk_new_id::notice());
@@ -880,6 +887,7 @@ fn is_user_main_ipc_scope_cli_command(args: &[String]) -> bool {
             | Some("--set-unlock-pin")
             | Some("--get-id")
             | Some("--workdesk-new-id-notice")
+            | Some("--workdesk-online-status")
             | Some("--set-id")
             | Some("--config")
             | Some("--option")

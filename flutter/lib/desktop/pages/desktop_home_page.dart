@@ -312,7 +312,14 @@ class _DesktopHomePageState extends State<DesktopHomePage>
             Wrap(spacing: 4, children: [
               TextButton(
                   style: small,
-                  onPressed: () => launchUrl(Uri.parse(n.page), mode: LaunchMode.externalApplication),
+                  onPressed: () {
+                    // Mac со службой: сначала окно с порядком «Остановить службу → заменить → Установить»
+                    if (Platform.isMacOS && bind.mainIsInstalledDaemon(prompt: false)) {
+                      workdeskCheckUpdate(context);
+                    } else {
+                      launchUrl(Uri.parse(n.page), mode: LaunchMode.externalApplication);
+                    }
+                  },
                   child: Text(wdTr('wd_upd_download'), style: const TextStyle(fontSize: 12))),
               TextButton(
                   style: small,

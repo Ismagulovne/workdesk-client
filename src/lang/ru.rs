@@ -858,5 +858,8 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Could not open the session", "Не удалось открыть сеанс"),
         ("workdesk-new-id-title", "Новый ID WorkDesk"),
         ("workdesk-new-id-text", "Компьютер получил новый ID: {}. Так бывает после переустановки системы или копирования диска. Сообщите новый ID тем, кто к вам подключается."),
+        ("wd_mac_prompt_install", "RustDesk хочет установить службу удалённого доступа."),
+        ("wd_mac_prompt_uninstall", "RustDesk хочет остановить свою службу."),
+        ("wd_mac_prompt_update", "RustDesk хочет установить обновление."),
     ].iter().cloned().collect();
 }

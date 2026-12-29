@@ -858,5 +858,8 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Could not open the session", ""),
         ("workdesk-new-id-title", ""),
         ("workdesk-new-id-text", ""),
+        ("wd_mac_prompt_install", ""),
+        ("wd_mac_prompt_uninstall", ""),
+        ("wd_mac_prompt_update", ""),
     ].iter().cloned().collect();
 }

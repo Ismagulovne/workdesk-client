@@ -93,6 +93,10 @@ Future<void> workdeskCheckUpdate(BuildContext context) async {
       });
       url = d['url'] as String?;
       _workdeskRemember(d);
+      // Mac: работающая служба не даёт заменить WorkDesk.app - подсказываем порядок (заход владельца 29.12.2026)
+      if (Platform.isMacOS && bind.mainIsInstalledDaemon(prompt: false)) {
+        text = '$text\n\n${wdTr('wd_upd_mac_service')}';
+      }
     } else {
       title = wdTr('wd_upd_latest_title');
       text = wdTrArgs('wd_upd_latest_text', cur);

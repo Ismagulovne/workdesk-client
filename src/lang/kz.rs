@@ -859,5 +859,8 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Physical Keyboard Input Mode", "Физикалық пернетақта режимі"),
         ("workdesk-new-id-title", "WorkDesk жаңа ID"),
         ("workdesk-new-id-text", "Компьютер жаңа ID алды: {}. Бұл жүйені қайта орнатқаннан немесе дискіні көшіргеннен кейін болады. Сізге қосылатын адамдарға жаңа ID-ді хабарлаңыз."),
+        ("wd_mac_prompt_install", "RustDesk қашықтан қол жеткізу қызметін орнатқысы келеді."),
+        ("wd_mac_prompt_uninstall", "RustDesk өз қызметін тоқтатқысы келеді."),
+        ("wd_mac_prompt_update", "RustDesk жаңартуды орнатқысы келеді."),
     ].iter().cloned().collect();
 }

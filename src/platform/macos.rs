@@ -375,6 +375,28 @@ fn correct_app_name(s: &str) -> String {
     );
     s = s.replace("rustdesk", &crate::get_app_name().to_lowercase());
     s = s.replace("RustDesk", &crate::get_app_name());
+    localize_privilege_prompts(s)
+}
+
+// WorkDesk: подпись в системном окне пароля Mac (with prompt в install/uninstall/update.scpt) - на языке системы.
+// Значения в src/lang/{en,ru,kz}.rs, остальные языки - английский (заход владельца 29.12.2026).
+fn localize_privilege_prompts(mut s: String) -> String {
+    let app = crate::get_app_name();
+    for (original, key) in [
+        ("wants to install daemon and agent", "wd_mac_prompt_install"),
+        ("wants to unload daemon", "wd_mac_prompt_uninstall"),
+        ("wants to update itself", "wd_mac_prompt_update"),
+    ] {
+        let from = format!("\"{} {}\"", app, original);
+        if s.contains(&from) {
+            // в строку AppleScript нельзя кавычки и обратную косую черту
+            let text: String = crate::lang::translate(key.to_owned())
+                .chars()
+                .filter(|c| *c != '"' && *c != '\\')
+                .collect();
+            s = s.replace(&from, &format!("\"{}\"", text));
+        }
+    }
     s
 }
 

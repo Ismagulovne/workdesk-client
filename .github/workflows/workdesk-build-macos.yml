@@ -80,9 +80,10 @@ jobs:
         # 20 минут: на macos-15-intel нет готового llvm, brew собирал его из исходников часами и падал на python@3.15
         timeout-minutes: 20
         run: |
-          # brew-llvm keg-only и в PATH не попадает, bindgen берёт libclang из Xcode; на Intel ставим только create-dmg
+          # brew-llvm keg-only и в PATH не попадает, bindgen берёт libclang из Xcode.
+          # На Intel brew с 12.2026 отказывает (Tier 3): ничего не ставим, dmg собирает hdiutil.
           if [ "${{ matrix.job.arch }}" = "x86_64" ]; then
-              brew install create-dmg
+              echo "Intel: без brew"
           else
               brew install llvm create-dmg
           fi
@@ -280,10 +281,20 @@ jobs:
 
       - name: create dmg
         run: |
-          CREATE_DMG="$(command -v create-dmg)"
-          CREATE_DMG="$(readlink -f "$CREATE_DMG")"
-          sed -i -e 's/MAXIMUM_UNMOUNTING_ATTEMPTS=3/MAXIMUM_UNMOUNTING_ATTEMPTS=7/' "$CREATE_DMG"
-          create-dmg --volname "WorkDesk" --icon "WorkDesk.app" 200 190 --window-size 800 400 --app-drop-link 600 185 WorkDesk-${{ env.VERSION }}-${{ matrix.job.arch }}.dmg ./flutter/build/macos/Build/Products/Release/WorkDesk.app
+          DMG=WorkDesk-${{ env.VERSION }}-${{ matrix.job.arch }}.dmg
+          APP=./flutter/build/macos/Build/Products/Release/WorkDesk.app
+          if command -v create-dmg >/dev/null; then
+            CREATE_DMG="$(readlink -f "$(command -v create-dmg)")"
+            sed -i -e 's/MAXIMUM_UNMOUNTING_ATTEMPTS=3/MAXIMUM_UNMOUNTING_ATTEMPTS=7/' "$CREATE_DMG"
+            create-dmg --volname "WorkDesk" --icon "WorkDesk.app" 200 190 --window-size 800 400 --app-drop-link 600 185 "$DMG" "$APP"
+          else
+            # без create-dmg (Intel): том «WorkDesk» с WorkDesk.app и ссылкой на /Applications, HFS+, UDZO zlib 9; без раскладки окна
+            SRC=$(mktemp -d)
+            ditto "$APP" "$SRC/WorkDesk.app"
+            ln -s /Applications "$SRC/Applications"
+            hdiutil create -volname WorkDesk -srcfolder "$SRC" -fs HFS+ -format UDZO -imagekey zlib-level=9 -ov "$DMG"
+            rm -rf "$SRC"
+          fi
 
       - name: Проверка бренда в dmg (WorkDesk.app, без RustDesk.app и com.carriez)
         run: |

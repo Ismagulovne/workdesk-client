@@ -2544,6 +2544,9 @@ fn workdesk_builtin_config() {
         let mut b = config::BUILTIN_SETTINGS.write().unwrap();
         b.insert("hide-server-settings".to_owned(), "Y".to_owned());
         b.insert("hide-network-settings".to_owned(), "Y".to_owned());
+        // macOS: карточки «Разрешения» (запись экрана, универсальный доступ, мониторинг ввода) и службы нужны -
+        // без них программа не просит разрешений и не ставит службу. На остальных системах скрыты, как раньше.
+        #[cfg(not(target_os = "macos"))]
         b.insert("hide-help-cards".to_owned(), "Y".to_owned());
         b.insert("hide-powered-by-me".to_owned(), "Y".to_owned());
     }

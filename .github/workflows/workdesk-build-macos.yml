@@ -237,12 +237,39 @@ jobs:
           codesign --verify --deep --strict --verbose=2 "$APP"
           codesign -dvv "$APP" 2>&1 | grep -E 'Authority|TeamIdentifier|Runtime'
 
-      - name: create unsigned dmg
+      - name: Подпись ad-hoc без сертификата (без hardened runtime)
+        # Xcode подписывает ad-hoc с hardened runtime и get-task-allow, а service копируется в бандл после подписи.
+        # При включённом SIP такой бандл не стартует: dyld не грузит FlutterMacOS.framework («different Team IDs»).
+        if: ${{ env.MACOS_P12_BASE64 == '' }}
+        run: |
+          set -euo pipefail
+          APP=./flutter/build/macos/Build/Products/Release/WorkDesk.app
+          codesign -f -s - "$APP/Contents/MacOS/service"
+          codesign -f -s - --entitlements flutter/macos/Runner/Release.entitlements "$APP"
+          codesign --verify --deep --strict --verbose=2 "$APP"
+
+      - name: Проверка флагов подписи
+        # видна и там, где SIP отключён (на сборщиках GitHub smoke это не ловит)
+        run: |
+          set -euo pipefail
+          APP=./flutter/build/macos/Build/Products/Release/WorkDesk.app
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          for B in "$APP" "$APP/Contents/MacOS/service"; do
+            I=$(codesign -dvvv "$B" 2>&1); E=$(codesign -d --entitlements - --xml "$B" 2>/dev/null || true)
+            echo "$I" | grep -E '^(Identifier|CodeDirectory|Signature|TeamIdentifier|Authority)' || true
+            if echo "$I" | grep -q 'Signature=adhoc'; then
+              ! echo "$I" | grep -E '^CodeDirectory.*flags=.*runtime' || { echo "::error::$B: ad-hoc подпись с hardened runtime - не запустится при включённом SIP"; exit 1; }
+            fi
+            ! grep -q 'get-task-allow' <<<"$E" || { echo "::error::$B: в entitlements get-task-allow"; exit 1; }
+          done
+          echo "ДА: подпись цела, у ad-hoc нет runtime и get-task-allow"
+
+      - name: create dmg
         run: |
           CREATE_DMG="$(command -v create-dmg)"
           CREATE_DMG="$(readlink -f "$CREATE_DMG")"
           sed -i -e 's/MAXIMUM_UNMOUNTING_ATTEMPTS=3/MAXIMUM_UNMOUNTING_ATTEMPTS=7/' "$CREATE_DMG"
-          create-dmg --volname "WorkDesk" --icon "WorkDesk.app" 200 190 --hide-extension "WorkDesk.app" --window-size 800 400 --app-drop-link 600 185 WorkDesk-${{ env.VERSION }}-${{ matrix.job.arch }}.dmg ./flutter/build/macos/Build/Products/Release/WorkDesk.app
+          create-dmg --volname "WorkDesk" --icon "WorkDesk.app" 200 190 --window-size 800 400 --app-drop-link 600 185 WorkDesk-${{ env.VERSION }}-${{ matrix.job.arch }}.dmg ./flutter/build/macos/Build/Products/Release/WorkDesk.app
 
       - name: Проверка бренда в dmg (WorkDesk.app, без RustDesk.app и com.carriez)
         run: |
@@ -262,6 +289,7 @@ jobs:
           [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$P")" = WorkDesk ] || fail "CFBundleExecutable не WorkDesk"
           [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$P")" = kz.workdesk.client ] || fail "bundle id не kz.workdesk.client"
           [ -x "$MNT/WorkDesk.app/Contents/MacOS/service" ] || fail "нет MacOS/service"
+          codesign --verify --deep --strict --verbose=2 "$MNT/WorkDesk.app" || fail "подпись WorkDesk.app в dmg нарушена"
           # во всех plist и в именах файлов бандла - ни com.carriez, ни RustDesk.app
           # (внутри бинарника шаблоны плистов с com.carriez.RustDesk есть намеренно: программа подставляет ORG при установке)
           if find "$MNT/WorkDesk.app" -name '*.plist' -exec plutil -convert xml1 -o - {} \; 2>/dev/null | grep -E 'com\.carriez|RustDesk\.app'; then

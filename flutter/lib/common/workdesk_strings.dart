@@ -130,6 +130,12 @@ const Map<String, Map<String, String>> _kWorkdeskStrings = {
     'kk': 'Сұрақ жабылды: {reason}',
     'en': 'Question closed: {reason}',
   },
+  // агент на компьютере ниже 0.2 (q-wd-frazy2, пункт 16)
+  'wd_claude_agent_outdated': {
+    'ru': 'Агент на компьютере устарел ({version}). Скачайте новый на workdesk.kz/download',
+    'kk': 'Компьютердегі агент ескірген ({version}). Жаңасын workdesk.kz/download сайтынан жүктеп алыңыз',
+    'en': 'The agent on the computer is out of date ({version}). Download the new one at workdesk.kz/download',
+  },
   // причины закрытия вопроса по коду из ask_closed (утверждены владельцем 30.12.2026)
   'wd_claude_reason_no_answer': {
     'ru': 'Нет ответа с телефона. Действие не выполнено.',

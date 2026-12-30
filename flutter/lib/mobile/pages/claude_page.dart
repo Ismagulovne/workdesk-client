@@ -90,6 +90,7 @@ class _ClaudePageState extends State<ClaudePage> {
               subtitle: Text([
                 'ID ${a.device} · ${a.os}',
                 ready ? 'Claude Code ${a.claudeVersion}${a.claudeLoggedIn ? '' : ' — ${translate('check the Claude sign-in')}'}' : translate('Claude Code is not installed'),
+                if (agentOutdated(a.agentVersion)) wdTrArgs('wd_claude_agent_outdated', {'version': a.agentVersion}),
               ].join('\n')),
               isThreeLine: true,
               enabled: ready,

@@ -99,7 +99,19 @@ class AskQueue {
   /// Окно закрыто (ответ ушёл или вопрос снят).
   void done() => current = null;
 
-  /// Ключ строки по коду причины из ask_closed (агент 0.2+): приложение показывает причину на своём языке.
+  /// Агент ниже 0.2 (одно «Разрешить» на весь сеанс): предложить обновить. Номер сравнивается по числам
+/// (0.10.0 новее 0.2.0); пустой или непонятный номер - false, подсказки нет.
+bool agentOutdated(String version, {List<int> min = const [0, 2, 0]}) {
+  final m = RegExp(r'^v?(\d{1,6})\.(\d{1,6})(?:\.(\d{1,6}))?').firstMatch(version.trim());
+  if (m == null) return false;
+  final v = [int.parse(m[1]!), int.parse(m[2]!), int.parse(m[3] ?? '0')];
+  for (var i = 0; i < 3; i++) {
+    if (v[i] != min[i]) return v[i] < min[i];
+  }
+  return false;
+}
+
+/// Ключ строки по коду причины из ask_closed (агент 0.2+): приложение показывает причину на своём языке.
   /// Неизвестный код или его нет (прежний агент) - null, показывается текст reason как есть.
   static String? closedReasonKey(dynamic code) => const {
         'no_answer': 'wd_claude_reason_no_answer',

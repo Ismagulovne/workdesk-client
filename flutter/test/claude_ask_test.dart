@@ -149,4 +149,13 @@ void main() {
     expect(AskQueue.closedReasonKey(null), isNull);
     expect(AskQueue.closedReasonKey('something_new'), isNull);
   });
+
+  test('старый агент: номер сравнивается по числам, пустой и непонятный номер подсказку не включают', () {
+    for (final v in ['0.1.0', '0.1.1', 'v0.1.1', '0.1', '0.1.9-dev.3']) {
+      expect(agentOutdated(v), isTrue, reason: v);
+    }
+    for (final v in ['0.2.0', '0.2', '0.2.0-dev.7', '0.10.0', '1.0.0', '', 'abc', 'dev', '99999999999.1.1', ' ']) {
+      expect(agentOutdated(v), isFalse, reason: v);
+    }
+  });
 }

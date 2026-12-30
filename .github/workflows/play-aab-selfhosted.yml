@@ -143,13 +143,13 @@ jobs:
     - name: Сохранить AAB
       uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
       with:
+        retention-days: 1
         name: play-aab-${{ inputs.version_code }}
         path: |
           ${{ env.AAB }}
           ${{ env.AAB }}.sha256
           manifest.xml
           report.txt
-        retention-days: 14
 
   crash:
     name: Краш-тест на эмуляторе Android 14
@@ -239,9 +239,9 @@ jobs:
     - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
       if: always()
       with:
+        retention-days: 1
         name: play-aab-${{ inputs.version_code }}-crash
         path: shots
-        retention-days: 14
   archive:
     name: В архив сборок (projects.worktime.kz)
     needs: [aab, crash]

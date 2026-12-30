@@ -277,6 +277,7 @@ jobs:
       if: env.UPLOAD_ARTIFACT == 'true'
       uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
       with:
+        retention-days: 1
         name: WorkDesk-files-windows-${{ matrix.job.arch }}
         path: rustdesk
     - name: Build self-extracted executable
@@ -310,6 +311,7 @@ jobs:
     - name: Upload WorkDesk installers
       uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
       with:
+        retention-days: 1
         name: WorkDesk-${{ env.VERSION }}-windows-x64
         path: ./SignOutput/*
         if-no-files-found: error
@@ -557,9 +559,9 @@ jobs:
       if: inputs.play
       uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
       with:
+        retention-days: 1
         name: android-jnilibs-${{ matrix.job.arch }}
         path: ./flutter/android/app/src/main/jniLibs/
-        retention-days: 3
     - name: Setup sign tool version variable
       shell: bash
       run: |
@@ -582,6 +584,7 @@ jobs:
       if: env.ANDROID_SIGNING_KEY != ''
       uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
       with:
+        retention-days: 1
         name: WorkDesk-${{ env.VERSION }}-android-${{ matrix.job.arch }}
         path: ${{steps.sign-rustdesk.outputs.signedReleaseFile}}
     - name: Без ключа подписи APK не выкладывается
@@ -693,12 +696,12 @@ jobs:
     - name: Upload AAB
       uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
       with:
+        retention-days: 1
         name: WorkDesk-${{ env.VERSION }}-play-${{ inputs.play_version_code }}
         path: |
           WorkDesk-${{ env.VERSION }}-play-${{ inputs.play_version_code }}.aab
           WorkDesk-${{ env.VERSION }}-play-${{ inputs.play_version_code }}.aab.sha256
           manifest.xml
-        retention-days: 30
   build-for-linux:
     needs:
     - generate-bridge
@@ -984,6 +987,7 @@ jobs:
     - name: Upload WorkDesk Linux packages
       uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
       with:
+        retention-days: 1
         name: WorkDesk-${{ env.VERSION }}-linux-${{ matrix.job.arch }}
         path: |
           workdesk-*.deb
@@ -1051,6 +1055,7 @@ jobs:
       if: always()
       uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
       with:
+        retention-days: 1
         name: workdesk-mcp-e2e
         path: |
           mcp-out
@@ -1112,6 +1117,7 @@ jobs:
       if: always()
       uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
       with:
+        retention-days: 1
         name: workdesk-mcp-e2e-login
         path: |
           mcp-out
@@ -1179,6 +1185,7 @@ jobs:
       if: always()
       uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
       with:
+        retention-days: 1
         name: workdesk-mcp-e2e-blocked
         path: |
           mcp-out
@@ -1248,6 +1255,7 @@ jobs:
       if: always()
       uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
       with:
+        retention-days: 1
         name: workdesk-mcp-e2e-switch
         path: |
           mcp-out
@@ -1294,6 +1302,7 @@ jobs:
       if: always()
       uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
       with:
+        retention-days: 1
         name: workdesk-status-stand
         path: |
           status-out

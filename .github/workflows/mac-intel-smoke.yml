@@ -44,7 +44,10 @@ jobs:
       run: |
         mkdir -p "$OUT" dmg
         gh run download "${{ inputs.run_id }}" -R "$GITHUB_REPOSITORY" -n workdesk-macos-${{ inputs.arch }} -D dmg
-        S=$(shasum -a 256 dmg/WorkDesk-1.5.4-${ARCH}.dmg | cut -d' ' -f1)
+        # имя без номера версии: проверка годится для любого выпуска (30.12.2026)
+        set -- dmg/WorkDesk-*-${ARCH}.dmg; [ $# -eq 1 ] && [ -f "$1" ] || { echo "::error::в артефакте нужен ровно один dmg"; exit 1; }
+        cp "$1" dmg/WorkDesk-${ARCH}.dmg
+        S=$(shasum -a 256 dmg/WorkDesk-${ARCH}.dmg | cut -d' ' -f1)
         echo "sha256 $S" | tee -a "$OUT/result.txt"
         [ "$S" = "${{ inputs.sha256 }}" ] || { echo "::error::SHA-256 не тот"; exit 1; }
     - name: SIP и система
@@ -57,7 +60,7 @@ jobs:
         fi
     - name: Установка в /Applications
       run: |
-        MNT=$(mktemp -d); hdiutil attach -readonly -nobrowse -mountpoint "$MNT" dmg/WorkDesk-1.5.4-${ARCH}.dmg >/dev/null
+        MNT=$(mktemp -d); hdiutil attach -readonly -nobrowse -mountpoint "$MNT" dmg/WorkDesk-${ARCH}.dmg >/dev/null
         ditto "$MNT/WorkDesk.app" "$APP"; hdiutil detach "$MNT" >/dev/null
         codesign --verify --deep --strict "$APP" && echo "подпись цела" | tee -a "$OUT/result.txt"
         xattr -l "$APP" | grep -c quarantine | sed 's/^/метка quarantine: /' | tee -a "$OUT/result.txt" || true

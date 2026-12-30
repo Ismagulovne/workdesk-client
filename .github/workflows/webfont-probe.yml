@@ -36,7 +36,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          retention-days: 1
+          retention-days: 7
           name: webfont-probe
           path: |
             tools/webfont-probe/probe.json

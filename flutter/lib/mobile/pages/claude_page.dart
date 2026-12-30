@@ -218,7 +218,8 @@ class _ClaudeChatPageState extends State<ClaudeChatPage> {
         _nextAsk();
         break;
       case 'ask_closed':
-        _askClosed('${m['id']}', '${m['reason'] ?? ''}');
+        final key = AskQueue.closedReasonKey(m['code']);
+        _askClosed('${m['id']}', key != null ? wdTr(key) : '${m['reason'] ?? ''}');
         break;
       case 'exit':
         setState(() => busy = false);

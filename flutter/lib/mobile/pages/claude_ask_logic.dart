@@ -99,6 +99,13 @@ class AskQueue {
   /// Окно закрыто (ответ ушёл или вопрос снят).
   void done() => current = null;
 
+  /// Ключ строки по коду причины из ask_closed (агент 0.2+): приложение показывает причину на своём языке.
+  /// Неизвестный код или его нет (прежний агент) - null, показывается текст reason как есть.
+  static String? closedReasonKey(dynamic code) => const {
+        'no_answer': 'wd_claude_reason_no_answer',
+        'interrupted': 'wd_claude_reason_interrupted',
+      }['$code'];
+
   /// ask_closed: убрать из очереди; true - если это вопрос в открытом окне.
   bool close(String id) {
     _closed.add(id);

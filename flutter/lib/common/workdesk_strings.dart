@@ -130,6 +130,17 @@ const Map<String, Map<String, String>> _kWorkdeskStrings = {
     'kk': 'Сұрақ жабылды: {reason}',
     'en': 'Question closed: {reason}',
   },
+  // причины закрытия вопроса по коду из ask_closed (утверждены владельцем 30.12.2026)
+  'wd_claude_reason_no_answer': {
+    'ru': 'Нет ответа с телефона. Действие не выполнено.',
+    'kk': 'Телефоннан жауап жоқ. Әрекет орындалмады.',
+    'en': 'No answer from the phone. The action was not performed.',
+  },
+  'wd_claude_reason_interrupted': {
+    'ru': 'Сеанс прерван',
+    'kk': 'Сеанс үзілді',
+    'en': 'Session interrupted',
+  },
   'wd_claude_too_large': {
     'ru': 'Ответ слишком большой, чтобы показать его на телефоне',
     'kk': 'Жауап телефонда көрсету үшін тым үлкен',

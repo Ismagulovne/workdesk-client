@@ -142,4 +142,11 @@ void main() {
       expect(q.next(), isNull);
     });
   });
+
+  test('код причины ask_closed: известный - ключ строки, нет кода (агент 0.1) или неизвестный - текст reason', () {
+    expect(AskQueue.closedReasonKey('no_answer'), 'wd_claude_reason_no_answer');
+    expect(AskQueue.closedReasonKey('interrupted'), 'wd_claude_reason_interrupted');
+    expect(AskQueue.closedReasonKey(null), isNull);
+    expect(AskQueue.closedReasonKey('something_new'), isNull);
+  });
 }

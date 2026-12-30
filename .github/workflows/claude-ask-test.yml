@@ -1,0 +1,29 @@
+# Лёгкая проверка окна разрешения вкладки Claude: только файлы без нативной библиотеки (flutter test).
+name: Claude - окно разрешения (flutter test)
+
+on:
+  push:
+    paths:
+      - 'flutter/lib/mobile/pages/claude_ask*.dart'
+      - 'flutter/test/claude_ask_test.dart'
+      - '.github/workflows/claude-ask-test.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.24.5
+      - name: flutter test
+        working-directory: flutter
+        run: |
+          flutter pub get
+          flutter test test/claude_ask_test.dart

@@ -12,6 +12,7 @@ class ClaudeAgent {
   final String hostname;
   final String os;
   final String claudeVersion;
+  final String agentVersion;
   final bool claudeLoggedIn;
   final String cwd;
 
@@ -20,6 +21,7 @@ class ClaudeAgent {
         hostname = '${j['hostname'] ?? ''}',
         os = '${j['os'] ?? ''}',
         claudeVersion = '${j['claude_version'] ?? ''}',
+        agentVersion = '${j['agent_version'] ?? ''}',
         claudeLoggedIn = j['claude_logged_in'] == true,
         cwd = '${j['cwd'] ?? ''}';
 

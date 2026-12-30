@@ -53,7 +53,7 @@ env:
   VCPKG_COMMIT_ID: 9e593bb18ea69cc5095e012465dcd675a822ed0d
   VCPKG_CMAKE_VERSION: 4.3.0
   ARMV7_VCPKG_COMMIT_ID: 6f29f12e82a8293156836ad81cc9bf5af41fe836
-  VERSION: 1.5.3
+  VERSION: 1.5.5
   NDK_VERSION: r28c
   ANDROID_SIGNING_KEY: ${{ secrets.ANDROID_SIGNING_KEY }}
   MACOS_P12_BASE64: ''
@@ -118,6 +118,12 @@ jobs:
       uses: KyleMayes/install-llvm-action@ebc0426251bc40c7cd31162802432c68818ab8f0
       with:
         version: ${{ env.LLVM_VERSION }}
+    # С 28.12.2026 на образе windows-2022 нет unzip, flutter-action без него не распаковывает Flutter
+    - name: unzip для flutter-action
+      shell: pwsh
+      run: |
+        if (-not (Get-Command unzip -ErrorAction SilentlyContinue)) { choco install unzip -y --no-progress }
+        unzip -v | Select-Object -First 1
     - name: Install flutter
       id: flutter
       uses: subosito/flutter-action@2783a3f08e1baf891508463f8c6653c258246225
@@ -1363,6 +1369,52 @@ jobs:
         name: workdesk-mcp-e2e-switch
         path: |
           mcp-out
+          host.log
+  status-stand-udp-closed:
+    name: WorkDesk стенд статуса — UDP закрыт, 443 открыт / закрыты оба / UDP вернулся
+    needs:
+    - build-for-linux
+    if: inputs.linux
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    steps:
+    - name: Checkout source code
+      uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+      with:
+        sparse-checkout: .github/status-stand
+    - name: Download Linux package
+      uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+      with:
+        name: WorkDesk-${{ env.VERSION }}-linux-x86_64
+        path: pkg
+    - name: Install WorkDesk and virtual display
+      run: |
+        sudo apt-get update -y
+        sudo apt-get install -y xvfb ./pkg/workdesk-${{ env.VERSION }}-x86_64.deb
+        sudo systemctl stop workdesk || true
+        sudo systemctl disable workdesk || true
+        sudo pkill -f 'workdesk --' || true
+    - name: Close UDP 21116 and TCP 21115-21117 before start
+      run: |
+        sudo iptables -A OUTPUT -p udp --dport 21116 -j DROP
+        sudo iptables -A OUTPUT -p tcp --dport 21115:21117 -j DROP
+        sudo ip6tables -A OUTPUT -p udp --dport 21116 -j DROP || true
+        sudo ip6tables -A OUTPUT -p tcp --dport 21115:21117 -j DROP || true
+    - name: Start host (root, Xvfb)
+      run: |
+        Xvfb :99 -screen 0 1280x800x24 -ac &
+        sleep 2
+        sudo -b env DISPLAY=:99 HOME=/root workdesk --server > host.log 2>&1
+        sleep 5
+    - name: Status stand
+      run: bash .github/status-stand/run.sh status-out
+    - name: Upload stand results
+      if: always()
+      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+      with:
+        name: workdesk-status-stand
+        path: |
+          status-out
           host.log
   mcp-smoke-windows:
     name: WorkDesk для Claude Code (MCP) — проверка на Windows

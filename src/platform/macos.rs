@@ -367,8 +367,32 @@ fn correct_app_name(s: &str) -> String {
     if let Some(bundleid) = get_bundle_id() {
         s = s.replace("com.carriez.rustdesk", &bundleid);
     }
+    // WorkDesk: метки службы и папка настроек в шаблонах (com.carriez.RustDesk_service, Preferences/com.carriez.RustDesk)
+    // берут ORG; «com.carriez.WorkDesk» в uninstall.scpt - прежние метки тестовых сборок, их не трогаем
+    s = s.replace(
+        "com.carriez.RustDesk",
+        &format!("{}.RustDesk", hbb_common::config::ORG.read().unwrap()),
+    );
     s = s.replace("rustdesk", &crate::get_app_name().to_lowercase());
     s = s.replace("RustDesk", &crate::get_app_name());
+    localize_privilege_prompts(s)
+}
+
+// WorkDesk: подпись в системном окне пароля Mac (with prompt в install/uninstall/update.scpt) - на языке системы.
+// Значения в src/lang/{en,ru,kz}.rs, остальные языки - английский (заход владельца 29.12.2026).
+fn localize_privilege_prompts(mut s: String) -> String {
+    let app = crate::get_app_name();
+    for (original, key) in [
+        ("wants to install daemon and agent", "wd_mac_prompt_install"),
+        ("wants to unload daemon", "wd_mac_prompt_uninstall"),
+        ("wants to update itself", "wd_mac_prompt_update"),
+    ] {
+        let from = format!("\"{} {}\"", app, original);
+        if s.contains(&from) {
+            // текст только из готовых строк lang (privilege_prompt), опасные символы вычищены
+            s = s.replace(&from, &format!("\"{}\"", crate::lang::privilege_prompt(key)));
+        }
+    }
     s
 }
 
@@ -395,14 +419,8 @@ fn write_plist_atomically(path: &str, body: &str) -> ResultType<()> {
 }
 
 pub fn write_plists() -> ResultType<()> {
-    let daemon_plist_path = format!(
-        "/Library/LaunchDaemons/com.carriez.{}_service.plist",
-        crate::get_app_name()
-    );
-    let agent_plist_path = format!(
-        "/Library/LaunchAgents/com.carriez.{}_server.plist",
-        crate::get_app_name()
-    );
+    let daemon_plist_path = format!("/Library/LaunchDaemons/{}_service.plist", crate::get_full_name());
+    let agent_plist_path = format!("/Library/LaunchAgents/{}_server.plist", crate::get_full_name());
     let Some(daemon_plist) = PRIVILEGES_SCRIPTS_DIR.get_file("daemon.plist") else {
         bail!("daemon.plist not found in embedded resources");
     };
@@ -1226,8 +1244,9 @@ pub fn update_from_dmg_as_root(dmg_path: &str, expected_version: &str) -> Result
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(&tmp_dir, std::fs::Permissions::from_mode(0o700))?;
     }
-    let agent_plist = format!("/Library/LaunchAgents/com.carriez.{}_server.plist", app_name);
-    let daemon_plist = format!("/Library/LaunchDaemons/com.carriez.{}_service.plist", app_name);
+    let org = hbb_common::config::ORG.read().unwrap().clone();
+    let agent_plist = format!("/Library/LaunchAgents/{}.{}_server.plist", org, app_name);
+    let daemon_plist = format!("/Library/LaunchDaemons/{}.{}_service.plist", org, app_name);
 
     log::info!("[root-update] Starting silent root update from {}", dmg_path);
     // Check sessions before extracting to avoid unnecessary work
@@ -1359,8 +1378,9 @@ pub fn update_from_dmg_as_root(dmg_path: &str, expected_version: &str) -> Result
     // Write a shell script that runs detached after this function returns.
     // We cannot directly replace /Applications/RustDesk.app while it is running,
     // so we spawn a script that waits, kills processes, copies, and restarts.
-    let daemon_label = format!("com.carriez.{}_service", app_name);
-    let agent_label = format!("com.carriez.{}_server", app_name);
+    let org = hbb_common::config::ORG.read().unwrap().clone();
+    let daemon_label = format!("{}.{}_service", org, app_name);
+    let agent_label = format!("{}.{}_server", org, app_name);
     let script_path = format!("{}/rustdesk_update.sh", tmp_dir);
     let script = format!(
         r#"#!/bin/sh

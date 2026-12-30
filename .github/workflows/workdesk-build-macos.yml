@@ -1,4 +1,6 @@
-# macOS-сборка WorkDesk: джоба build-for-macOS из flutter-build.yml RustDesk 1.5.3 (кодеки через vcpkg), без подписи.
+# macOS-сборка WorkDesk: джоба build-for-macOS из flutter-build.yml RustDesk 1.5.3 (кодеки через vcpkg).
+# Подпись Developer ID и заверение Apple - только когда в репозитории заданы секреты (docs: .github/macos-signing.md);
+# без них шаги подписи пропускаются и dmg выходит как раньше - без подписи (ad-hoc).
 name: WorkDesk — сборка macOS
 'on':
   workflow_dispatch:
@@ -29,10 +31,15 @@ env:
   VCPKG_COMMIT_ID: 9e593bb18ea69cc5095e012465dcd675a822ed0d
   VCPKG_CMAKE_VERSION: 4.3.0
   ARMV7_VCPKG_COMMIT_ID: 6f29f12e82a8293156836ad81cc9bf5af41fe836
-  VERSION: 1.5.3
+  VERSION: 1.5.5
   NDK_VERSION: r28c
   ANDROID_SIGNING_KEY: ${{ secrets.ANDROID_SIGNING_KEY }}
-  MACOS_P12_BASE64: ''
+  MACOS_P12_BASE64: ${{ secrets.MACOS_P12_BASE64 }}
+  MACOS_P12_PASSWORD: ${{ secrets.MACOS_P12_PASSWORD }}
+  MACOS_CODESIGN_IDENTITY: ${{ secrets.MACOS_CODESIGN_IDENTITY }}
+  APPLE_API_KEY_P8_BASE64: ${{ secrets.APPLE_API_KEY_P8_BASE64 }}
+  APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+  APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
   UPLOAD_ARTIFACT: 'true'
   PUBLISH_UPDATE_METADATA: 'false'
   SIGN_BASE_URL: '-2'
@@ -82,8 +89,16 @@ jobs:
         if: inputs.edition == 'ai'
         run: python3 .github/workdesk-ai/enable.py
       - name: Install build runtime
+        # 20 минут: на macos-15-intel нет готового llvm, brew собирал его из исходников часами и падал на python@3.15
+        timeout-minutes: 20
         run: |
-          brew install llvm create-dmg
+          # brew-llvm keg-only и в PATH не попадает, bindgen берёт libclang из Xcode.
+          # На Intel brew с 12.2026 отказывает (Tier 3): ничего не ставим, dmg собирает hdiutil.
+          if [ "${{ matrix.job.arch }}" = "x86_64" ]; then
+              echo "Intel: без brew"
+          else
+              brew install llvm create-dmg
+          fi
           # pkg-config is handled in a separate step, because it may be already installed by `macos-latest`(14.7.1) runner
           if command -v pkg-config &>/dev/null; then
               echo "pkg-config is already installed"
@@ -181,6 +196,9 @@ jobs:
           fi
           head -n 100 "${VCPKG_ROOT}/buildtrees/ffmpeg/build-${{ matrix.job.vcpkg-triplet }}-rel-out.log" || true
 
+      - name: Кодеки vcpkg - не новее macOS 12.3
+        run: bash .github/macos-minos-check.sh 12.3 "$VCPKG_ROOT/installed/${{ matrix.job.vcpkg-triplet }}/lib"
+
       - name: Show version information (Rust, cargo, Clang)
         shell: bash
         run: |
@@ -193,14 +211,17 @@ jobs:
 
       - name: Build rustdesk
         run: |
-          if [ "${{ matrix.job.target }}" = "aarch64-apple-darwin" ]; then
-            MIN_MACOS_VERSION="12.3"
+          # минимальная macOS 12.3 у обеих сборок (Apple и Intel): её и обещаем на сайте; кодеки vcpkg - через res/vcpkg-triplets
+          MIN_MACOS_VERSION="12.3"
+          export MACOSX_DEPLOYMENT_TARGET=${MIN_MACOS_VERSION} FLUTTER_XCODE_MACOSX_DEPLOYMENT_TARGET=${MIN_MACOS_VERSION}
+          {
             sed -i -e "s/MACOSX_DEPLOYMENT_TARGET\=[0-9]*.[0-9]*/MACOSX_DEPLOYMENT_TARGET=${MIN_MACOS_VERSION}/" build.py
             sed -i -e "s/platform :osx, '.*'/platform :osx, '${MIN_MACOS_VERSION}'/" flutter/macos/Podfile
             sed -i -e "s/osx_minimum_system_version = \"[0-9]*.[0-9]*\"/osx_minimum_system_version = \"${MIN_MACOS_VERSION}\"/" Cargo.toml
             sed -i -e "s/MACOSX_DEPLOYMENT_TARGET = [0-9]*.[0-9]*;/MACOSX_DEPLOYMENT_TARGET = ${MIN_MACOS_VERSION};/" flutter/macos/Runner.xcodeproj/project.pbxproj
             echo "MACOSX_DEPLOYMENT_TARGET=${MIN_MACOS_VERSION}" >> "$GITHUB_ENV"
-          fi
+          }
+          git diff --stat -- build.py flutter/macos/Podfile Cargo.toml flutter/macos/Runner.xcodeproj/project.pbxproj
           ./build.py --flutter --hwcodec --unix-file-copy-paste ${{ matrix.job.extra-build-args }}
 
       - name: WorkDesk AI (MCP) — проверка на macOS
@@ -209,18 +230,143 @@ jobs:
           PYTHONIOENCODING: utf-8
           SMOKE_EXPECT: после входа
         run: |
-          EXE=./flutter/build/macos/Build/Products/Release/RustDesk.app/Contents/MacOS/RustDesk
+          EXE=./flutter/build/macos/Build/Products/Release/WorkDesk.app/Contents/MacOS/WorkDesk
           ls -l "$EXE"
           python3 .github/mcp-e2e/smoke.py "$EXE"
 
-      - name: create unsigned dmg
+      - name: Подпись Developer ID (только с секретами)
+        if: ${{ env.MACOS_P12_BASE64 != '' }}
         run: |
-          CREATE_DMG="$(command -v create-dmg)"
-          CREATE_DMG="$(readlink -f "$CREATE_DMG")"
-          sed -i -e 's/MAXIMUM_UNMOUNTING_ATTEMPTS=3/MAXIMUM_UNMOUNTING_ATTEMPTS=7/' "$CREATE_DMG"
-          create-dmg --icon "RustDesk.app" 200 190 --hide-extension "RustDesk.app" --window-size 800 400 --app-drop-link 600 185 WorkDesk-${{ env.VERSION }}-${{ matrix.job.arch }}.dmg ./flutter/build/macos/Build/Products/Release/RustDesk.app
+          set -euo pipefail
+          KC="$RUNNER_TEMP/sign.keychain-db"; KCP=$(uuidgen)
+          echo "$MACOS_P12_BASE64" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$KCP" "$KC"
+          security set-keychain-settings -lut 3600 "$KC"
+          security unlock-keychain -p "$KCP" "$KC"
+          security import "$RUNNER_TEMP/cert.p12" -k "$KC" -P "$MACOS_P12_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KCP" "$KC" >/dev/null
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+          rm -f "$RUNNER_TEMP/cert.p12"
+          echo "KC=$KC" >> "$GITHUB_ENV"
+          APP=./flutter/build/macos/Build/Products/Release/WorkDesk.app
+          SIGN=(codesign --force --timestamp --options runtime --keychain "$KC" -s "$MACOS_CODESIGN_IDENTITY")
+          # изнутри наружу: библиотеки и фреймворки, вспомогательные программы, затем сама программа с entitlements
+          find "$APP/Contents/Frameworks" \( -name '*.dylib' -o -name '*.so' \) -type f -print0 | xargs -0 -r -n1 "${SIGN[@]}"
+          find "$APP/Contents/Frameworks" -maxdepth 1 -name '*.framework' -print0 | xargs -0 -r -n1 "${SIGN[@]}"
+          find "$APP/Contents/MacOS" -type f ! -name WorkDesk -perm -u+x -print0 | xargs -0 -r -n1 "${SIGN[@]}"
+          "${SIGN[@]}" --entitlements flutter/macos/Runner/Release.entitlements "$APP"
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          codesign -dvv "$APP" 2>&1 | grep -E 'Authority|TeamIdentifier|Runtime'
 
-      - name: Upload unsigned macOS app
+      - name: Подпись ad-hoc без сертификата (без hardened runtime)
+        # Xcode подписывает ad-hoc с hardened runtime и get-task-allow, а service копируется в бандл после подписи.
+        # При включённом SIP такой бандл не стартует: dyld не грузит FlutterMacOS.framework («different Team IDs»).
+        if: ${{ env.MACOS_P12_BASE64 == '' }}
+        run: |
+          set -euo pipefail
+          APP=./flutter/build/macos/Build/Products/Release/WorkDesk.app
+          codesign -f -s - "$APP/Contents/MacOS/service"
+          codesign -f -s - --entitlements flutter/macos/Runner/Release.entitlements "$APP"
+          codesign --verify --deep --strict --verbose=2 "$APP"
+
+      - name: Проверка флагов подписи
+        # видна и там, где SIP отключён (на сборщиках GitHub smoke это не ловит)
+        run: |
+          set -euo pipefail
+          APP=./flutter/build/macos/Build/Products/Release/WorkDesk.app
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          for B in "$APP" "$APP/Contents/MacOS/service"; do
+            I=$(codesign -dvvv "$B" 2>&1); E=$(codesign -d --entitlements - --xml "$B" 2>/dev/null || true)
+            echo "$I" | grep -E '^(Identifier|CodeDirectory|Signature|TeamIdentifier|Authority)' || true
+            if echo "$I" | grep -q 'Signature=adhoc'; then
+              ! echo "$I" | grep -E '^CodeDirectory.*flags=.*runtime' || { echo "::error::$B: ad-hoc подпись с hardened runtime - не запустится при включённом SIP"; exit 1; }
+            fi
+            ! grep -q 'get-task-allow' <<<"$E" || { echo "::error::$B: в entitlements get-task-allow"; exit 1; }
+          done
+          echo "ДА: подпись цела, у ad-hoc нет runtime и get-task-allow"
+
+      - name: Минимальная macOS 12.3 у всего бандла
+        run: |
+          APP=./flutter/build/macos/Build/Products/Release/WorkDesk.app
+          M=$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$APP/Contents/Info.plist")
+          echo "LSMinimumSystemVersion = $M"
+          [ "$M" = 12.3 ] || { echo "::error::LSMinimumSystemVersion $M, нужно 12.3"; exit 1; }
+          bash .github/macos-minos-check.sh 12.3 "$APP/Contents/MacOS" "$APP/Contents/Frameworks"
+
+      - name: create dmg
+        run: |
+          DMG=WorkDesk-${{ env.VERSION }}-${{ matrix.job.arch }}.dmg
+          APP=./flutter/build/macos/Build/Products/Release/WorkDesk.app
+          if command -v create-dmg >/dev/null; then
+            CREATE_DMG="$(readlink -f "$(command -v create-dmg)")"
+            sed -i -e 's/MAXIMUM_UNMOUNTING_ATTEMPTS=3/MAXIMUM_UNMOUNTING_ATTEMPTS=7/' "$CREATE_DMG"
+            create-dmg --volname "WorkDesk" --icon "WorkDesk.app" 200 190 --window-size 800 400 --app-drop-link 600 185 "$DMG" "$APP"
+          else
+            # без create-dmg (Intel): том «WorkDesk» с WorkDesk.app и ссылкой на /Applications, HFS+, UDZO zlib 9; без раскладки окна
+            SRC=$(mktemp -d)
+            ditto "$APP" "$SRC/WorkDesk.app"
+            ln -s /Applications "$SRC/Applications"
+            hdiutil create -volname WorkDesk -srcfolder "$SRC" -fs HFS+ -format UDZO -imagekey zlib-level=9 -ov "$DMG"
+            rm -rf "$SRC"
+          fi
+
+      - name: Проверка бренда в dmg (WorkDesk.app, без RustDesk.app и com.carriez)
+        run: |
+          DMG=WorkDesk-${{ env.VERSION }}-${{ matrix.job.arch }}.dmg
+          MNT=$(mktemp -d)
+          hdiutil attach -readonly -nobrowse -mountpoint "$MNT" "$DMG" >/dev/null
+          trap 'hdiutil detach "$MNT" -force >/dev/null || true' EXIT
+          ls -la "$MNT"
+          fail() { echo "::error::$1"; exit 1; }
+          [ -d "$MNT/WorkDesk.app" ] || fail "в dmg нет WorkDesk.app"
+          ! find "$MNT" -maxdepth 4 -iname 'RustDesk.app' | grep -q . || fail "в dmg есть RustDesk.app"
+          P="$MNT/WorkDesk.app/Contents/Info.plist"
+          for k in CFBundleName CFBundleExecutable CFBundleIdentifier CFBundleShortVersionString NSHumanReadableCopyright; do
+            echo "$k = $(/usr/libexec/PlistBuddy -c "Print :$k" "$P")"
+          done
+          [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleName' "$P")" = WorkDesk ] || fail "CFBundleName не WorkDesk"
+          [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$P")" = WorkDesk ] || fail "CFBundleExecutable не WorkDesk"
+          [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$P")" = kz.workdesk.client ] || fail "bundle id не kz.workdesk.client"
+          [ -x "$MNT/WorkDesk.app/Contents/MacOS/service" ] || fail "нет MacOS/service"
+          codesign --verify --deep --strict --verbose=2 "$MNT/WorkDesk.app" || fail "подпись WorkDesk.app в dmg нарушена"
+          # во всех plist и в именах файлов бандла - ни com.carriez, ни RustDesk.app
+          # (внутри бинарника шаблоны плистов с com.carriez.RustDesk есть намеренно: программа подставляет ORG при установке)
+          if find "$MNT/WorkDesk.app" -name '*.plist' -exec plutil -convert xml1 -o - {} \; 2>/dev/null | grep -E 'com\.carriez|RustDesk\.app'; then
+            fail "в plist бандла есть com.carriez или RustDesk.app"
+          fi
+          if find "$MNT/WorkDesk.app" | grep -iE 'carriez|RustDesk\.app'; then fail "в путях бандла com.carriez или RustDesk.app"; fi
+          # значки Dock и строки меню - WorkDesk, не RustDesk (значок RustDesk ушёл в сборки 3163ee29 и 84c5cb9a)
+          bash .github/mac-icon-check.sh "$MNT/WorkDesk.app" . || fail "значки в WorkDesk.app не WorkDesk"
+          echo "ДА: WorkDesk.app, kz.workdesk.client, без RustDesk.app и com.carriez"
+
+      - name: Подпись dmg и заверение Apple (только с секретами)
+        if: ${{ env.MACOS_P12_BASE64 != '' && env.APPLE_API_KEY_P8_BASE64 != '' }}
+        run: |
+          set -euo pipefail
+          DMG=WorkDesk-${{ env.VERSION }}-${{ matrix.job.arch }}.dmg
+          codesign --force --timestamp --keychain "$KC" -s "$MACOS_CODESIGN_IDENTITY" "$DMG"
+          K="$RUNNER_TEMP/AuthKey.p8"; echo "$APPLE_API_KEY_P8_BASE64" | base64 --decode > "$K"
+          # ждём ответа Apple (обычно 2-15 минут); при отказе печатаем журнал проверки
+          OUT=$(xcrun notarytool submit "$DMG" --key "$K" --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER_ID" --wait --timeout 40m --output-format json) || true
+          echo "$OUT"
+          ID=$(echo "$OUT" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("id",""))')
+          ST=$(echo "$OUT" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("status",""))')
+          if [ "$ST" != Accepted ]; then
+            [ -n "$ID" ] && xcrun notarytool log "$ID" --key "$K" --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER_ID" || true
+            rm -f "$K"; echo "::error::Apple не заверила dmg: $ST"; exit 1
+          fi
+          rm -f "$K"
+          xcrun stapler staple "$DMG"
+          xcrun stapler validate "$DMG"
+          spctl -a -t open --context context:primary-signature -vv "$DMG"
+          MNT=$(mktemp -d); hdiutil attach -readonly -nobrowse -mountpoint "$MNT" "$DMG" >/dev/null
+          spctl -a -t exec -vv "$MNT/WorkDesk.app"; hdiutil detach "$MNT" -force >/dev/null
+
+      - name: Убрать временную связку ключей
+        if: ${{ always() && env.KC != '' }}
+        run: security delete-keychain "$KC" || true
+
+      - name: Upload macOS app
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: workdesk-macos-${{ matrix.job.arch }}

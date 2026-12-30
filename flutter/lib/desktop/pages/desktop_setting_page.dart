@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/common/workdesk_update.dart';
+import 'package:flutter_hbb/common/workdesk_strings.dart';
 import 'package:flutter_hbb/common/widgets/audio_input.dart';
 import 'package:flutter_hbb/common/widgets/setting_widgets.dart';
 import 'package:flutter_hbb/consts.dart';
@@ -2618,7 +2619,7 @@ class _AboutState extends State<_About> {
                       .marginSymmetric(vertical: 4.0)),
               InkWell(
                   onTap: () => workdeskCheckUpdate(context),
-                  child: Text('Проверить обновления', style: linkStyle).marginSymmetric(vertical: 4.0)),
+                  child: Text(wdTr('wd_check_updates'), style: linkStyle).marginSymmetric(vertical: 4.0)),
               InkWell(
                   onTap: () {
                     launchUrlString('https://workdesk.kz/privacy');

@@ -23,6 +23,31 @@ const TIME_CONN: Duration = Duration::from_secs(3);
 lazy_static::lazy_static! {
     static ref SENDER : Mutex<broadcast::Sender<Vec<i32>>> = Mutex::new(start_hbbs_sync());
     static ref PRO: Arc<Mutex<bool>> = Default::default();
+    static ref LAST_KEY_RECONFIRM: Mutex<Option<Instant>> = Default::default();
+}
+
+/// WorkDesk: повторное подтверждение ключа на ответ консоли UUID_MISMATCH - не чаще раза в час.
+#[cfg(not(any(target_os = "ios")))]
+const KEY_RECONFIRM_INTERVAL: Duration = Duration::from_secs(3600);
+
+/// Для стенда интервал можно сократить переменной WORKDESK_KEY_RECONFIRM_SECS, но не меньше 60 с.
+#[cfg(not(any(target_os = "ios")))]
+fn key_reconfirm_interval() -> Duration {
+    std::env::var("WORKDESK_KEY_RECONFIRM_SECS")
+        .ok()
+        .and_then(|v| v.parse::<u64>().ok())
+        .map(|v| Duration::from_secs(v.max(60)))
+        .unwrap_or(KEY_RECONFIRM_INTERVAL)
+}
+
+#[cfg(not(any(target_os = "ios")))]
+fn should_reconfirm_key(last: Option<Instant>, now: Instant) -> bool {
+    should_reconfirm_key_every(last, now, key_reconfirm_interval())
+}
+
+#[cfg(not(any(target_os = "ios")))]
+fn should_reconfirm_key_every(last: Option<Instant>, now: Instant, every: Duration) -> bool {
+    last.map(|t| now.saturating_duration_since(t) >= every).unwrap_or(true)
 }
 
 #[cfg(not(any(target_os = "ios")))]
@@ -220,6 +245,20 @@ async fn start_hbbs_sync_async() {
                                 *PRO.lock().unwrap() = true;
                             } else if x == "ID_NOT_FOUND" {
                                 info_uploaded.last_uploaded = None; // next heartbeat will upload sysinfo again
+                            } else if x == "UUID_MISMATCH" {
+                                // WorkDesk: консоль сверяет uuid с hbbs. Несовпадение - копия диска с чужими
+                                // настройками за тем же IP (hbbs сам pk не спросит). Ключ подтверждаем заново:
+                                // настоящий ПК пройдёт RegisterPk без изменений, копия получит UUID_MISMATCH от hbbs
+                                // и новый ID. Сам ID здесь не меняется. Не чаще раза в час.
+                                let now = Instant::now();
+                                let mut last = LAST_KEY_RECONFIRM.lock().unwrap();
+                                if should_reconfirm_key(*last, now) {
+                                    *last = Some(now);
+                                    log::info!("sysinfo: UUID_MISMATCH from console, re-confirming key with ID server");
+                                    Config::set_key_confirmed(false);
+                                }
+                                drop(last);
+                                info_uploaded.last_uploaded = Some(now);
                             } else {
                                 info_uploaded.last_uploaded = Some(Instant::now());
                             }
@@ -618,5 +657,22 @@ mod strategy_tests {
             filter_config_options(&mut options);
             assert_eq!(options, expected);
         }
+    }
+}
+
+#[cfg(all(test, not(any(target_os = "ios"))))]
+mod key_reconfirm_tests {
+    use super::{should_reconfirm_key_every, Instant, KEY_RECONFIRM_INTERVAL};
+    use std::time::Duration;
+
+    #[test]
+    fn reconfirm_key_at_most_hourly() {
+        let h = KEY_RECONFIRM_INTERVAL;
+        let now = Instant::now();
+        assert_eq!(h, Duration::from_secs(3600));
+        assert!(should_reconfirm_key_every(None, now, h));
+        assert!(!should_reconfirm_key_every(Some(now), now, h));
+        assert!(!should_reconfirm_key_every(Some(now), now + h - Duration::from_secs(1), h));
+        assert!(should_reconfirm_key_every(Some(now), now + h, h));
     }
 }

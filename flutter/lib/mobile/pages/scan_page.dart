@@ -8,6 +8,7 @@ import 'package:qr_code_scanner/qr_code_scanner.dart';
 import 'package:zxing2/qrcode.dart';
 
 import '../../common.dart';
+import '../../common/workdesk_strings.dart';
 import '../../models/platform_model.dart';
 import '../widgets/dialog.dart';
 
@@ -35,7 +36,7 @@ class _ScanPageState extends State<ScanPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Scan QR'),
+        title: Text(wdTr('wd_scan_qr')),
         actions: [
           _buildImagePickerButton(),
           _buildFlashToggleButton(),
@@ -78,7 +79,7 @@ class _ScanPageState extends State<ScanPage> {
 
   void _onPermissionSet(BuildContext context, QRViewController ctrl, bool p) {
     if (!p) {
-      showToast('No permission');
+      showToast(wdTr('wd_no_camera_permission'));
     }
   }
 

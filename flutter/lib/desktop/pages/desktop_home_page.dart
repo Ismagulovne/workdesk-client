@@ -7,6 +7,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/common/widgets/animated_rotation_widget.dart';
+import 'package:flutter_hbb/common/workdesk_strings.dart';
+import 'package:flutter_hbb/common/workdesk_update.dart';
 import 'package:flutter_hbb/common/widgets/custom_password.dart';
 import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/desktop/pages/connection_page.dart';
@@ -48,6 +50,12 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   var watchIsInputMonitoring = false;
   var watchIsCanRecordAudio = false;
   Timer? _updateTimer;
+  // WorkDesk: строка «новый ID» под ID (сутки после смены ID службой), обновляется раз в 10 с
+  final RxString _newIdNotice = ''.obs;
+  int _newIdTick = 0;
+  // WorkDesk: строка «Есть новая версия» под ID (проверка не чаще раза в сутки)
+  final _updateNotice = Rxn<WorkdeskUpdateNotice>();
+  Timer? _updateNoticeTimer;
   bool isCardClosed = false;
 
   final RxBool _editHover = false.obs;
@@ -91,6 +99,8 @@ class _DesktopHomePageState extends State<DesktopHomePage>
       ),
       buildTip(context),
       if (!isOutgoingOnly) buildIDBoard(context),
+      if (!isOutgoingOnly) buildNewIdNotice(context),
+      if (!isOutgoingOnly) buildUpdateNotice(context),
       if (!isOutgoingOnly) buildPasswordBoard(context),
       FutureBuilder<Widget>(
         future: Future.value(
@@ -135,14 +145,17 @@ class _DesktopHomePageState extends State<DesktopHomePage>
           children: [
             Column(
               children: [
-                SingleChildScrollView(
-                  controller: _leftPaneScrollController,
-                  child: Column(
-                    key: _childKey,
-                    children: children,
+                // WorkDesk: bounded height, so a tall card (macOS permissions) scrolls
+                // instead of being cut off at the bottom of the window
+                Expanded(
+                  child: SingleChildScrollView(
+                    controller: _leftPaneScrollController,
+                    child: Column(
+                      key: _childKey,
+                      children: children,
+                    ),
                   ),
                 ),
-                Expanded(child: Container())
               ],
             ),
             if (isOutgoingOnly)
@@ -251,6 +264,81 @@ class _DesktopHomePageState extends State<DesktopHomePage>
         ],
       ),
     );
+  }
+
+  // macOS: сообщение о новом ID в окне вместо системного уведомления (один раз)
+  void _showNewIdDialog(String title, String text) {
+    gFFI.dialogManager.show((setState, close, context) {
+      return CustomAlertDialog(
+        title: Text(title),
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: Text(text),
+        ),
+        actions: [dialogButton('OK', onPressed: close)],
+        onSubmit: close,
+        onCancel: close,
+      );
+    }, tag: 'workdesk-new-id');
+  }
+
+  Widget buildNewIdNotice(BuildContext context) {
+    return Obx(() => _newIdNotice.value.isEmpty
+        ? const SizedBox.shrink()
+        : Container(
+            margin: const EdgeInsets.only(left: 29, right: 11, bottom: 8),
+            child: Text(
+              _newIdNotice.value,
+              style: TextStyle(fontSize: 12, color: MyTheme.accent),
+            ),
+          ));
+  }
+
+  Widget buildUpdateNotice(BuildContext context) {
+    return Obx(() {
+      final n = _updateNotice.value;
+      if (n == null) return const SizedBox.shrink();
+      final small = TextButton.styleFrom(
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          minimumSize: const Size(0, 28),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap);
+      return Container(
+        margin: const EdgeInsets.only(left: 29, right: 11, bottom: 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(wdTrArgs('wd_upd_banner', {'version': n.version}),
+                style: TextStyle(fontSize: 12, color: MyTheme.accent)),
+            Wrap(spacing: 4, children: [
+              TextButton(
+                  style: small,
+                  onPressed: () {
+                    // Mac со службой: сначала окно с порядком «Остановить службу → заменить → Установить»
+                    if (Platform.isMacOS && bind.mainIsInstalledDaemon(prompt: false)) {
+                      workdeskCheckUpdate(context);
+                    } else {
+                      launchUrl(Uri.parse(n.page), mode: LaunchMode.externalApplication);
+                    }
+                  },
+                  child: Text(wdTr('wd_upd_download'), style: const TextStyle(fontSize: 12))),
+              TextButton(
+                  style: small,
+                  onPressed: () async {
+                    await workdeskUpdateLater(n);
+                    _updateNotice.value = null;
+                  },
+                  child: Text(wdTr('wd_upd_later'), style: const TextStyle(fontSize: 12))),
+            ]),
+          ],
+        ),
+      );
+    });
+  }
+
+  Future<void> _refreshUpdateNotice() async {
+    if (bind.isOutgoingOnly()) return;
+    final n = await workdeskUpdateNotice();
+    if (mounted) _updateNotice.value = n;
   }
 
   Widget buildPopupMenu(BuildContext context) {
@@ -505,6 +593,18 @@ class _DesktopHomePageState extends State<DesktopHomePage>
         return buildInstallCard("", "install_daemon_tip", "Install", () async {
           bind.mainIsInstalledDaemon(prompt: true);
         });
+      } else if (!isOutgoingOnly &&
+          !svcStopped.value &&
+          bind.mainIsInstalled() &&
+          bind.mainIsInstalledDaemon(prompt: false)) {
+        // WorkDesk: служба стоит - сказать, что программа запускается сама (утверждено владельцем 29.12.2026)
+        return Container(
+          margin: const EdgeInsets.only(left: 20, right: 11, top: 8, bottom: 8),
+          child: Text(wdTr('wd_mac_autostart'),
+              style: TextStyle(
+                  fontSize: 12,
+                  color: Theme.of(context).textTheme.titleLarge?.color?.withOpacity(0.6))),
+        );
       }
       //// Disable microphone configuration for macOS. We will request the permission when needed.
       // else if ((await osxCanRecordAudio() !=
@@ -699,8 +799,21 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   @override
   void initState() {
     super.initState();
+    // проверка сразу и потом раз в час (сам сервер спрашивается не чаще раза в сутки)
+    _refreshUpdateNotice();
+    _updateNoticeTimer = Timer.periodic(const Duration(hours: 1), (_) => _refreshUpdateNotice());
     _updateTimer = periodic_immediate(const Duration(seconds: 1), () async {
       await gFFI.serverModel.fetchID();
+      if (!bind.isOutgoingOnly() && _newIdTick++ % 10 == 0) {
+        _newIdNotice.value = await bind.mainWorkdeskNewIdNotice();
+        if (isMacOS) {
+          final popup = await bind.mainWorkdeskNewIdPopup();
+          final i = popup.indexOf('\n');
+          if (i > 0) {
+            _showNewIdDialog(popup.substring(0, i), popup.substring(i + 1));
+          }
+        }
+      }
       final error = await bind.mainGetError();
       if (systemError != error) {
         systemError = error;
@@ -875,6 +988,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     _uniLinksSubscription?.cancel();
     Get.delete<RxBool>(tag: 'stop-service');
     _updateTimer?.cancel();
+    _updateNoticeTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }

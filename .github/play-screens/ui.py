@@ -1,5 +1,6 @@
 """Нажатия в приложении на эмуляторе по тексту из разметки интерфейса (uiautomator).
 python3 ui.py tap "Настройки|Settings"   — нажать на первый найденный текст (через | варианты)
+python3 ui.py longtap "Бухгалтерия"      — долгое нажатие
 python3 ui.py has "Пароль|Password"      — код возврата 0, если текст есть на экране
 python3 ui.py dump имя                   — сохранить разметку в shots/имя.xml"""
 import os
@@ -57,6 +58,10 @@ if __name__ == "__main__":
             if cmd == "tap":
                 adb("shell", "input", "tap", str(pos[0]), str(pos[1]))
                 print(f"tap {label!r} at {pos}")
+            elif cmd == "longtap":
+                x, y = str(pos[0]), str(pos[1])
+                adb("shell", "input", "swipe", x, y, x, y, "1200")
+                print(f"longtap {label!r} at {pos}")
             else:
                 print(f"has {label!r}")
             sys.exit(0)

@@ -61,17 +61,17 @@ esac
 cp /usr/share/rustdesk/files/rustdesk.service /etc/systemd/system/rustdesk.service
 cp /usr/share/rustdesk/files/rustdesk.desktop /usr/share/applications/
 cp /usr/share/rustdesk/files/rustdesk-link.desktop /usr/share/applications/
-systemctl daemon-reload
-systemctl enable rustdesk
-systemctl start rustdesk
-update-desktop-database
+if command -v systemctl >/dev/null 2>&1; then systemctl daemon-reload || true; fi
+if command -v systemctl >/dev/null 2>&1; then systemctl enable rustdesk || true; fi
+if command -v systemctl >/dev/null 2>&1; then systemctl start rustdesk || true; fi
+if command -v update-desktop-database >/dev/null 2>&1; then update-desktop-database || true; fi
 
 %preun
 case "$1" in
   0)
     # for uninstall
-    systemctl stop rustdesk || true
-    systemctl disable rustdesk || true
+    if command -v systemctl >/dev/null 2>&1; then systemctl stop rustdesk || true; fi
+    if command -v systemctl >/dev/null 2>&1; then systemctl disable rustdesk || true; fi
     rm /etc/systemd/system/rustdesk.service || true
   ;;
   1)
@@ -85,7 +85,7 @@ case "$1" in
     # for uninstall
     rm /usr/share/applications/rustdesk.desktop || true
     rm /usr/share/applications/rustdesk-link.desktop || true
-    update-desktop-database
+    if command -v update-desktop-database >/dev/null 2>&1; then update-desktop-database || true; fi
   ;;
   1)
     # for upgrade

@@ -11,6 +11,9 @@ import '../../common/widgets/login.dart';
 import '../../models/claude_model.dart';
 import '../../models/platform_model.dart';
 import 'home_page.dart';
+import 'claude_ask.dart';
+import 'claude_ask_logic.dart';
+import '../../common/workdesk_strings.dart';
 
 // Режимы разрешений; подписи переводятся через translate() (ключи в src/lang/*.rs)
 const _permissionTitles = {
@@ -87,6 +90,7 @@ class _ClaudePageState extends State<ClaudePage> {
               subtitle: Text([
                 'ID ${a.device} · ${a.os}',
                 ready ? 'Claude Code ${a.claudeVersion}${a.claudeLoggedIn ? '' : ' — ${translate('check the Claude sign-in')}'}' : translate('Claude Code is not installed'),
+                if (agentOutdated(a.agentVersion)) wdTrArgs('wd_claude_agent_outdated', {'version': a.agentVersion}),
               ].join('\n')),
               isThreeLine: true,
               enabled: ready,
@@ -164,6 +168,9 @@ class _ClaudeChatPageState extends State<ClaudeChatPage> {
   StreamSubscription? sub;
   String? sid;
   bool busy = false;
+  // Вопросы о разрешении - очередью, по одному окну; ответ всегда по id своего вопроса (агент 0.2)
+  final _asks = AskQueue();
+  BuildContext? _askCtx; // контекст открытого окна, чтобы закрыть его по ask_closed или обрыву связи
 
   @override
   void initState() {
@@ -199,6 +206,7 @@ class _ClaudeChatPageState extends State<ClaudeChatPage> {
   void _onMessage(Map<String, dynamic> m) {
     if (m['t'] == 'disconnected') {
       setState(() => busy = false);
+      _closeAsks();
       return _add(_Item('error', translate('Connection to the server lost')));
     }
     if (m['sid'] != sid) return;
@@ -207,10 +215,16 @@ class _ClaudeChatPageState extends State<ClaudeChatPage> {
         _onEvent((m['event'] as Map?)?.cast<String, dynamic>() ?? {});
         break;
       case 'ask':
-        _ask(m);
+        _asks.add(m);
+        _nextAsk();
+        break;
+      case 'ask_closed':
+        final key = AskQueue.closedReasonKey(m['code']);
+        _askClosed('${m['id']}', key != null ? wdTr(key) : '${m['reason'] ?? ''}');
         break;
       case 'exit':
         setState(() => busy = false);
+        _closeAsks();
         _add(_Item('error', '${m['error'] ?? translate('Session ended')}'));
         break;
       case 'error':
@@ -227,6 +241,8 @@ class _ClaudeChatPageState extends State<ClaudeChatPage> {
         if (b['type'] == 'text' && '${b['text']}'.trim().isNotEmpty) _add(_Item('text', '${b['text']}'.trim()));
         if (b['type'] == 'tool_use') _add(_Item('tool', '${b['name']}: ${_short(b['input'])}'));
       }
+    } else if (ev['too_large'] == true && type != 'result') {
+      _add(_Item('info', wdTr('wd_claude_too_large')));
     } else if (type == 'result') {
       setState(() => busy = false);
       if (ev['is_error'] == true) _add(_Item('error', '${ev['result'] ?? translate('Claude Code error')}'));
@@ -242,22 +258,61 @@ class _ClaudeChatPageState extends State<ClaudeChatPage> {
     return s.length > 200 ? '${s.substring(0, 200)}…' : s;
   }
 
-  Future<void> _ask(Map<String, dynamic> m) async {
+  /// Показывает следующий вопрос, если окно сейчас не открыто.
+  Future<void> _nextAsk() async {
+    if (!mounted) return;
+    final m = _asks.next();
+    if (m == null) return;
+    final id = '${m['id']}';
     final allow = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
-      builder: (ctx) => AlertDialog(
-        title: Text('${translate('claude-allow-tool')}: ${m['tool']}?'),
-        content: SingleChildScrollView(child: SelectableText('${translate('Computer')}: ${widget.agent.title}\n\n${_short(m['input'])}')),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(translate('claude-deny-tool'))),
-          ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: Text(translate('claude-allow-tool'))),
-        ],
+      builder: (ctx) => ClaudeAskDialog(
+        computer: widget.agent.title,
+        tool: '${m['tool']}',
+        sections: describeInput(
+            m['input'],
+            AskLabels(
+              command: wdTr('wd_claude_ask_command'),
+              file: wdTr('wd_claude_ask_file'),
+              content: wdTr('wd_claude_ask_content'),
+              was: wdTr('wd_claude_ask_was'),
+              became: wdTr('wd_claude_ask_became'),
+            )),
+        texts: AskTexts(
+          title: translate('claude-allow-tool'),
+          allow: translate('claude-allow-tool'),
+          deny: translate('claude-deny-tool'),
+          computer: translate('Computer'),
+          scrollHint: wdTr('wd_claude_ask_scroll'),
+          hiddenWarning: (n) => wdTrArgs('wd_claude_ask_hidden', {'n': '$n'}),
+        ),
+        onOpen: (c) {
+          _askCtx = c;
+          // вопрос сняли до первого кадра окна (ask_closed, обрыв связи) - закрыть сразу
+          if (_asks.isClosed(id)) Navigator.of(c).pop(null);
+        },
       ),
     );
-    relay.send({'t': 'answer', 'sid': sid, 'id': m['id'], 'allow': allow == true});
-    _add(_Item('info', '${m['tool']}: ${translate(allow == true ? 'claude-allowed' : 'claude-denied')}'));
-    if (allow == true) setState(() => busy = true);
+    _askCtx = null;
+    _asks.done();
+    if (allow != null && sid != null && !_asks.isClosed(id)) {
+      relay.send({'t': 'answer', 'sid': sid, 'id': id, 'allow': allow});
+      _add(_Item('info', '${markHidden('${m['tool']}').text}: ${translate(allow ? 'claude-allowed' : 'claude-denied')}'));
+      if (allow) setState(() => busy = true);
+    }
+    _nextAsk();
+  }
+
+  /// Агент закрыл вопрос без ответа (срок, сеанс закрыт): убрать окно или вопрос из очереди и показать причину.
+  void _askClosed(String id, String reason) {
+    if (_asks.close(id) && _askCtx != null && _askCtx!.mounted) Navigator.of(_askCtx!).pop(null);
+    _add(_Item('info', wdTrArgs('wd_claude_ask_closed', {'reason': reason.isEmpty ? '—' : markHidden(reason).text})));
+  }
+
+  /// Обрыв связи или конец сеанса: все вопросы закрыты, нажимать уже нечего.
+  void _closeAsks() {
+    if (_asks.closeAll() && _askCtx != null && _askCtx!.mounted) Navigator.of(_askCtx!).pop(null);
   }
 
   void _send() {

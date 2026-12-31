@@ -1,3 +1,7 @@
+WorkDesk is a modified version of RustDesk 1.5.3. Modified by Nurbolat Ismagulov. Date of changes: since 17.11.2026, latest release 29.12.2026. License: AGPL-3.0. The RustDesk project is not affiliated with WorkDesk and is not responsible for it.
+
+WorkDesk - изменённая версия RustDesk 1.5.3. Изменил: Нурболат Исмагулов. Дата изменений: с 17.11.2026, последний выпуск 29.12.2026. Лицензия AGPL-3.0. Проект RustDesk не связан с WorkDesk и не отвечает за него.
+
 <p align="center">
   <img src="res/logo-header.svg" alt="RustDesk - Your remote desktop"><br>
   <a href="#raw-steps-to-build">Build</a> •

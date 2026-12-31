@@ -38,16 +38,19 @@ class ClaudePage extends StatefulWidget implements PageShape {
 
 class _ClaudePageState extends State<ClaudePage> {
   final relay = ClaudeRelay.instance;
+  Timer? _account; // вход и выход бывают и в «Настройках»
 
   @override
   void initState() {
     super.initState();
     relay.addListener(_changed);
     relay.connect();
+    _account = Timer.periodic(const Duration(seconds: 1), (_) => relay.checkAccount());
   }
 
   @override
   void dispose() {
+    _account?.cancel();
     relay.removeListener(_changed);
     super.dispose();
   }
@@ -57,10 +60,7 @@ class _ClaudePageState extends State<ClaudePage> {
   }
 
   Future<void> _login() async {
-    if (await loginDialog() == true) {
-      relay.disconnect();
-      relay.connect();
-    }
+    if (await loginDialog() == true) relay.checkAccount();
   }
 
   @override
@@ -181,7 +181,9 @@ class _ClaudeChatPageState extends State<ClaudeChatPage> {
 
   Future<void> _open() async {
     try {
-      sid = await relay.open(widget.agent.device, 'chat', permission: widget.permission, cwd: widget.agent.cwd);
+      final id = await relay.open(widget.agent.device, 'chat', permission: widget.permission, cwd: widget.agent.cwd);
+      if (!mounted) return relay.send({'t': 'close', 'sid': id}); // страницу закрыли раньше ответа
+      setState(() => sid = id);
       _add(_Item('info', '${translate('Folder')}: ${widget.agent.cwd}\n${translate(_permissionTitles[widget.permission] ?? '')}'));
     } catch (e) {
       _add(_Item('error', translate('$e')));
@@ -204,8 +206,12 @@ class _ClaudeChatPageState extends State<ClaudeChatPage> {
   }
 
   void _onMessage(Map<String, dynamic> m) {
+    if (sid == null) return; // ещё не открыт (об ошибке скажет _open) или уже закончился
     if (m['t'] == 'disconnected') {
-      setState(() => busy = false);
+      setState(() {
+        busy = false;
+        sid = null; // сеанс закончился вместе с соединением
+      });
       _closeAsks();
       return _add(_Item('error', translate('Connection to the server lost')));
     }
@@ -223,7 +229,10 @@ class _ClaudeChatPageState extends State<ClaudeChatPage> {
         _askClosed('${m['id']}', key != null ? wdTr(key) : '${m['reason'] ?? ''}');
         break;
       case 'exit':
-        setState(() => busy = false);
+        setState(() {
+          busy = false;
+          sid = null;
+        });
         _closeAsks();
         _add(_Item('error', '${m['error'] ?? translate('Session ended')}'));
         break;
@@ -295,8 +304,9 @@ class _ClaudeChatPageState extends State<ClaudeChatPage> {
       ),
     );
     _askCtx = null;
+    final closed = _asks.isClosed(id);
     _asks.done();
-    if (allow != null && sid != null && !_asks.isClosed(id)) {
+    if (allow != null && sid != null && !closed) {
       relay.send({'t': 'answer', 'sid': sid, 'id': id, 'allow': allow});
       _add(_Item('info', '${markHidden('${m['tool']}').text}: ${translate(allow ? 'claude-allowed' : 'claude-denied')}'));
       if (allow) setState(() => busy = true);
@@ -421,14 +431,20 @@ class _ClaudeTerminalPageState extends State<ClaudeTerminalPage> {
 
   Future<void> _open() async {
     try {
-      sid = await relay.open(widget.agent.device, 'term', cwd: widget.agent.cwd, cols: cols, rows: rows);
+      final id = await relay.open(widget.agent.device, 'term', cwd: widget.agent.cwd, cols: cols, rows: rows);
+      if (!mounted) return relay.send({'t': 'close', 'sid': id}); // страницу закрыли раньше ответа
+      sid = id;
     } catch (e) {
       terminal.write('\r\n${translate('$e')}\r\n');
     }
   }
 
   void _onMessage(Map<String, dynamic> m) {
-    if (m['t'] == 'disconnected') return terminal.write('\r\n[${translate('Connection to the server lost')}]\r\n');
+    if (sid == null) return;
+    if (m['t'] == 'disconnected') {
+      sid = null;
+      return terminal.write('\r\n[${translate('Connection to the server lost')}]\r\n');
+    }
     if (m['sid'] != sid) return;
     if (m['t'] == 'out') terminal.write(utf8.decode(base64Decode('${m['data']}'), allowMalformed: true));
     if (m['t'] == 'exit') terminal.write('\r\n[${m['error'] ?? translate('Claude Code exited')}]\r\n');

@@ -9,6 +9,8 @@ import 'package:get/get.dart';
 
 import '../common.dart';
 import '../utils/http_service.dart' as http;
+import 'claude_model.dart';
+import 'logout_queue.dart';
 import 'model.dart';
 import 'platform_model.dart';
 
@@ -52,6 +54,7 @@ class UserModel {
 
   void refreshCurrentUser() async {
     if (bind.isDisableAccount()) return;
+    _retryLogouts();
     networkError.value = '';
     networkErrorFromServer.value = false;
     final token = bind.mainGetLocalOption(key: 'access_token');
@@ -135,7 +138,32 @@ class UserModel {
     }
   }
 
+  // Выходы, о которых сервер ещё не знает (не было связи)
+  static final _logouts = LogoutQueue(
+    read: () => bind.mainGetLocalOption(key: 'wd_pending_logout'),
+    write: (v) => bind.mainSetLocalOption(key: 'wd_pending_logout', value: v),
+    post: (e) async => (await http.post(Uri.parse('${e['url']}/api/logout'),
+            body: '${e['body']}',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer ${e['token']}'
+            }))
+        .statusCode,
+  );
+  static Timer? _logoutTimer;
+
+  static void _retryLogouts() {
+    if (_logoutTimer != null || _logouts.items.isEmpty) return;
+    _logoutTimer = Timer.periodic(const Duration(seconds: 30), (t) async {
+      if (await _logouts.flush() && _logouts.items.isEmpty) {
+        t.cancel();
+        _logoutTimer = null;
+      }
+    });
+  }
+
   Future<void> reset({bool resetOther = false}) async {
+    ClaudeRelay.instance.disconnect(); // вкладка Claude не должна работать от прежней учётной записи
     await bind.mainSetLocalOption(key: 'access_token', value: '');
     await bind.mainSetLocalOption(key: 'user_info', value: '');
     if (resetOther) {
@@ -169,18 +197,29 @@ class UserModel {
 
   Future<void> logOut({String? apiServer}) async {
     final tag = gFFI.dialogManager.showLoading(translate('Waiting'));
+    ClaudeRelay.instance.disconnect();
+    final token = bind.mainGetLocalOption(key: 'access_token');
     try {
       final url = apiServer ?? await bind.mainGetApiServer();
       final authHeaders = getHttpHeaders();
       authHeaders['Content-Type'] = "application/json";
-      await http
-          .post(Uri.parse('$url/api/logout'),
-              body: jsonEncode({
-                'id': await bind.mainGetMyId(),
-                'uuid': await bind.mainGetUuid(),
-              }),
-              headers: authHeaders)
-          .timeout(Duration(seconds: 2));
+      final body = jsonEncode({
+        'id': await bind.mainGetMyId(),
+        'uuid': await bind.mainGetUuid(),
+      });
+      var done = false;
+      try {
+        final resp = await http
+            .post(Uri.parse('$url/api/logout'),
+                body: body, headers: authHeaders)
+            .timeout(Duration(seconds: 2));
+        done = LogoutQueue.settled(resp.statusCode);
+      } finally {
+        if (!done && !isWeb) {
+          await _logouts.add(url, token, body);
+          _retryLogouts();
+        }
+      }
     } catch (e) {
       debugPrint("request /api/logout failed: err=$e");
     } finally {

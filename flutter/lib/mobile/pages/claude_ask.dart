@@ -85,7 +85,18 @@ class _ClaudeAskDialogState extends State<ClaudeAskDialog> {
     final tool = markHidden(widget.tool);
     final hidden = tool.found + widget.sections.fold<int>(0, (a, s) => a + s.hidden);
     const mono = TextStyle(fontFamily: 'monospace', fontFamilyFallback: ['Menlo', 'Courier', 'RobotoMono'], fontSize: 13);
-    final children = <Widget>[Text('${t.computer}: ${widget.computer}'), const SizedBox(height: 8)];
+    final children = <Widget>[
+      if (hidden > 0)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Text(t.hiddenWarning(hidden),
+              key: const Key('ask-hidden'),
+              style: TextStyle(color: Theme.of(context).colorScheme.error, fontWeight: FontWeight.bold)),
+        ),
+      Text('${t.computer}: ${widget.computer}'),
+      const SizedBox(height: 8),
+      if (tool.text.length > 40) ...[SelectableText(tool.text, style: mono), const SizedBox(height: 8)], // в заголовке обрезано
+    ];
     for (final s in widget.sections) {
       children
         ..add(Text(s.label, style: const TextStyle(fontWeight: FontWeight.bold)))
@@ -105,19 +116,12 @@ class _ClaudeAskDialogState extends State<ClaudeAskDialog> {
         return false;
       },
       child: AlertDialog(
-        title: Text('${t.title}: ${tool.text}?'),
+        title: Text('${t.title}: ${tool.text}?', maxLines: 2, overflow: TextOverflow.ellipsis),
         content: SizedBox(
           width: double.maxFinite,
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            if (hidden > 0)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Text(t.hiddenWarning(hidden),
-                    key: const Key('ask-hidden'),
-                    style: TextStyle(color: Theme.of(context).colorScheme.error, fontWeight: FontWeight.bold)),
-              ),
-            ConstrainedBox(
-              constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.55),
+            // Flexible: на низком экране область сжимается, а не уходит под кнопки
+            Flexible(
               child: Scrollbar(
                 controller: _scroll,
                 thumbVisibility: true,

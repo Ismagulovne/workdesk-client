@@ -2,14 +2,16 @@
 import 'dart:convert';
 
 /// Символы, из-за которых текст может выглядеть не так, как выполняется: нулевой ширины, управление направлением,
-/// BOM, мягкий перенос, теги Unicode, служебные. Перевод строки и табуляция остаются как есть.
+/// BOM, мягкий перенос, теги Unicode, служебные, пробелы кроме обычного, половины суррогатных пар. Перевод строки и табуляция остаются как есть.
 bool isHiddenChar(int c) {
   if (c == 0x0A || c == 0x09) return false;
   if (c < 0x20 || (c >= 0x7F && c <= 0x9F)) return true; // управляющие (в т.ч. \r, ESC)
   return c == 0x00AD || c == 0x034F || c == 0x061C || c == 0x115F || c == 0x1160 || c == 0x17B4 || c == 0x17B5 ||
-      c == 0x180E || (c >= 0x200B && c <= 0x200F) || (c >= 0x202A && c <= 0x202E) || (c >= 0x2060 && c <= 0x206F) ||
-      c == 0x3164 || c == 0xFEFF || c == 0xFFA0 || (c >= 0xFFF9 && c <= 0xFFFB) || (c >= 0xFE00 && c <= 0xFE0F) ||
-      (c >= 0xE0000 && c <= 0xE007F) || (c >= 0xE0100 && c <= 0xE01EF);
+      c == 0x00A0 || c == 0x1680 || (c >= 0x180B && c <= 0x180F) || (c >= 0x2000 && c <= 0x200F) ||
+      (c >= 0x2028 && c <= 0x202F) || (c >= 0x205F && c <= 0x206F) || c == 0x2800 || c == 0x3000 || c == 0x3164 ||
+      (c >= 0xD800 && c <= 0xDFFF) || (c >= 0xFE00 && c <= 0xFE0F) || c == 0xFEFF || c == 0xFFA0 ||
+      (c >= 0xFFF0 && c <= 0xFFFB) || (c >= 0x1BCA0 && c <= 0x1BCA3) || (c >= 0x1D173 && c <= 0x1D17A) ||
+      (c >= 0xE0000 && c <= 0xE0FFF);
 }
 
 /// Текст с явными отметками ⟦U+XXXX⟧ вместо невидимых символов; [found] - сколько найдено.
@@ -63,9 +65,11 @@ List<AskSection> describeInput(dynamic input, [AskLabels l = const AskLabels()])
   take('new_string', l.became);
   if (m['edits'] is List) {
     final edits = m.remove('edits') as List;
+    if (edits.isEmpty) out.add(AskSection('edits', '[]'));
     for (var i = 0; i < edits.length; i++) {
       final e = edits[i] is Map ? Map<String, dynamic>.from(edits[i]) : <String, dynamic>{'edit': edits[i]};
       final n = '${i + 1}/${edits.length}';
+      if (e.isEmpty) out.add(AskSection('edits $n', '{}'));
       if (e.containsKey('old_string')) out.add(AskSection('${l.was} $n', _str(e.remove('old_string'))));
       if (e.containsKey('new_string')) out.add(AskSection('${l.became} $n', _str(e.remove('new_string'))));
       for (final k in e.keys) out.add(AskSection('$k $n', _str(e[k])));
@@ -108,8 +112,11 @@ class AskQueue {
     return m;
   }
 
-  /// Окно закрыто (ответ ушёл или вопрос снят).
-  void done() => current = null;
+  /// Окно закрыто (ответ ушёл или вопрос снят): этот id больше не показываем.
+  void done() {
+    if (current != null) _closed.add(current!);
+    current = null;
+  }
 
   /// Ключ строки по коду причины из ask_closed (агент 0.2+): приложение показывает причину на своём языке.
   /// Неизвестный код или его нет (прежний агент) - null, показывается текст reason как есть.

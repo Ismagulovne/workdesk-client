@@ -99,6 +99,49 @@ void main() {
     expect(find.text('hidden 2'), findsOneWidget);
   });
 
+  testWidgets('низкий экран 640x360: конец команды не уходит под кнопки, «Разрешить» после прокрутки', (t) async {
+    t.view.physicalSize = const Size(640, 360);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    for (final hidden in ['', '\u202E']) {
+      final lines = List.generate(12, (i) => 'line $i').join('\n');
+      final r = await _open(t, input: {'command': '$hidden$lines', 'zz': 'last'});
+      await t.pump(const Duration(seconds: 2));
+      expect(t.takeException(), isNull, reason: 'ничего не вылезает за окно');
+      expect(_allowEnabled(t), isFalse, reason: 'видно не всё');
+      final area = t.getRect(find.byKey(const Key('ask-scroll')));
+      expect(area.bottom, lessThanOrEqualTo(t.getRect(find.byKey(const Key('ask-allow'))).top));
+      expect(area.height, greaterThan(40));
+      await t.drag(find.byKey(const Key('ask-scroll')), const Offset(0, -5000));
+      await t.pumpAndSettle();
+      expect(_allowEnabled(t), isTrue);
+      final last = t.getRect(find.text('last'));
+      expect(last.bottom, lessThanOrEqualTo(t.getRect(find.byKey(const Key('ask-scroll'))).bottom + 0.5));
+      await t.tap(find.byKey(const Key('ask-deny')));
+      await t.pumpAndSettle();
+      expect(await r, isFalse);
+    }
+  });
+
+  testWidgets('половина суррогатной пары: видна отметкой, команда не пропадает', (t) async {
+    final r = await _open(t, input: {'command': 'rm x${String.fromCharCode(0xD800)}'});
+    await t.pump(const Duration(seconds: 2));
+    expect(find.text('rm x⟦U+D800⟧'), findsOneWidget);
+    expect(find.byKey(const Key('ask-hidden')), findsOneWidget);
+    await t.tap(find.byKey(const Key('ask-deny')));
+    await t.pumpAndSettle();
+    expect(await r, isFalse);
+  });
+
+  testWidgets('длинное название инструмента: в заголовке обрезано, в окне целиком', (t) async {
+    final name = 'mcp__${'x' * 3000}__end';
+    await _open(t, tool: name);
+    await t.pump(const Duration(seconds: 2));
+    expect(t.takeException(), isNull);
+    expect(find.text(name), findsOneWidget);
+    expect(_allowEnabled(t), isFalse);
+  });
+
   group('логика', () {
     test('markHidden: bidi, нулевой ширины, \\r; перевод строки и таб остаются', () {
       final r = markHidden('a\u202Eb\u200Dc\rd\n\te');
@@ -118,6 +161,34 @@ void main() {
       });
       expect(s.map((e) => e.label), ['File', 'Content', 'Before 1/1', 'After 1/1', 'replace_all 1/1', 'zz']);
       expect(s[1].text.length, 5000);
+    });
+
+    test('невидимые: границы диапазонов; обычные буквы, эмодзи и пробел - нет', () {
+      for (final c in [
+        0x00A0, 0x1680, 0x180B, 0x180F, 0x2000, 0x200A, 0x2028, 0x2029, 0x202F, 0x205F, 0x2800, 0x3000, 0xD800, 0xDBFF,
+        0xDC00, 0xDFFF, 0xFFF0, 0xFFF8, 0x1BCA0, 0x1BCA3, 0x1D173, 0x1D17A, 0xE0080, 0xE00FF, 0xE01F0, 0xE0FFF,
+      ]) {
+        expect(isHiddenChar(c), isTrue, reason: c.toRadixString(16));
+      }
+      for (final c in [0x20, 0x0A, 0x09, 0x41, 0x44F, 0x04D9, 0x2013, 0x2014, 0x2027, 0x2030, 0x2801, 0x4E00, 0x1F600, 0xFFFD]) {
+        expect(isHiddenChar(c), isFalse, reason: c.toRadixString(16));
+      }
+    });
+
+    test('describeInput: пустой список правок и пустая правка показаны', () {
+      expect(describeInput({'edits': []}).map((e) => '${e.label}=${e.text}'), ['edits=[]']);
+      expect(describeInput({'edits': [{}, {'old_string': '', 'new_string': 'n'}]}).map((e) => '${e.label}=${e.text}'),
+          ['edits 1/2={}', 'Before 2/2=', 'After 2/2=n']);
+    });
+
+    test('AskQueue: отвеченный вопрос второй раз не показывается', () {
+      final q = AskQueue()..add({'id': 'a'});
+      q.next();
+      expect(q.isClosed('a'), isFalse, reason: 'пока окно открыто, ответ ещё можно отправить');
+      q
+        ..done()
+        ..add({'id': 'a'});
+      expect(q.next(), isNull);
     });
 
     test('AskQueue: по одному, ответ по своему id, обрыв закрывает всё, закрытый id не возвращается', () {

@@ -5,7 +5,9 @@ on:
   push:
     paths:
       - 'flutter/lib/mobile/pages/claude_ask*.dart'
-      - 'flutter/test/claude_ask_test.dart'
+      - 'flutter/lib/models/claude_open.dart'
+      - 'flutter/lib/models/logout_queue.dart'
+      - 'flutter/test/claude_*_test.dart'
       - '.github/workflows/claude-ask-test.yml'
   workflow_dispatch:
 
@@ -26,4 +28,4 @@ jobs:
         working-directory: flutter
         run: |
           flutter pub get
-          flutter test test/claude_ask_test.dart
+          flutter test test/claude_ask_test.dart test/claude_open_test.dart

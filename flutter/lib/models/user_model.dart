@@ -138,10 +138,21 @@ class UserModel {
     }
   }
 
-  // Выходы, о которых сервер ещё не знает (не было связи)
+  // Выходы, о которых сервер ещё не знает (не было связи). На Android хранятся зашифрованными (PendingLogoutStore),
+  // а где зашифровать нельзя - только в памяти, до закрытия программы.
+  static String _logoutsInMemory = '';
   static final _logouts = LogoutQueue(
-    read: () => bind.mainGetLocalOption(key: 'wd_pending_logout'),
-    write: (v) => bind.mainSetLocalOption(key: 'wd_pending_logout', value: v),
+    read: () async {
+      if (_logoutsInMemory.isNotEmpty) return _logoutsInMemory;
+      return await gFFI.invokeMethodWithResult<String>('read_pending_logout') ??
+          '';
+    },
+    write: (v) async {
+      final saved = await gFFI.invokeMethodWithResult<bool>(
+              'write_pending_logout', v) ??
+          false;
+      _logoutsInMemory = saved ? '' : v;
+    },
     post: (e) async => (await http.post(Uri.parse('${e['url']}/api/logout'),
             body: '${e['body']}',
             headers: {
@@ -152,14 +163,18 @@ class UserModel {
   );
   static Timer? _logoutTimer;
 
-  static void _retryLogouts() {
-    if (_logoutTimer != null || _logouts.items.isEmpty) return;
-    _logoutTimer = Timer.periodic(const Duration(seconds: 30), (t) async {
-      if (await _logouts.flush() && _logouts.items.isEmpty) {
-        t.cancel();
-        _logoutTimer = null;
-      }
-    });
+  static Future<void> _retryLogouts() async {
+    var done = false;
+    try {
+      done = await _logouts.flush();
+    } catch (_) {}
+    if (done) {
+      _logoutTimer?.cancel();
+      _logoutTimer = null;
+    } else {
+      _logoutTimer ??=
+          Timer.periodic(const Duration(seconds: 30), (_) => _retryLogouts());
+    }
   }
 
   Future<void> reset({bool resetOther = false}) async {

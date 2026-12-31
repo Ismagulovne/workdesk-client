@@ -94,7 +94,7 @@ void main() {
     late int Function() status;
     var time = DateTime(2027);
     LogoutQueue queue() => LogoutQueue(
-        read: () => stored,
+        read: () async => stored,
         write: (v) async => stored = v,
         now: () => time,
         post: (e) async {
@@ -123,7 +123,7 @@ void main() {
     test('токен уже недействителен - забываем; испорченная запись и старые записи не мешают', () async {
       stored = '{oops';
       final q = queue();
-      expect(q.items, isEmpty);
+      expect(await q.items(), isEmpty);
       await q.add('https://a', '', '{}');
       expect(stored, '{oops', reason: 'без токена отзывать нечего');
       await q.add('https://a', 't1', '{}');
@@ -131,13 +131,34 @@ void main() {
       expect(await q.flush(), isTrue);
       await q.add('https://a', 't2', '{}');
       time = time.add(const Duration(days: 91));
-      expect(q.items, isEmpty);
+      expect(await q.items(), isEmpty);
+    });
+
+    test('просроченная запись стирается и без ответа сервера', () async {
+      final q = queue();
+      await q.add('https://a', 't1', '{}');
+      time = time.add(const Duration(days: 91));
+      expect(await q.flush(), isTrue);
+      expect([stored, calls], ['', []]);
+    });
+
+    test('выход во время отправки другого не теряется', () async {
+      final q = queue();
+      await q.add('https://a', 't1', '{}');
+      late Future<void> second;
+      status = () {
+        if (calls.length == 1) second = q.add('https://a', 't2', '{}');
+        return 200;
+      };
+      expect(await q.flush(), isFalse);
+      await second;
+      expect((await q.items()).map((e) => e['token']), ['t2']);
     });
 
     test('не больше десяти записей, остаются новые', () async {
       final q = queue();
       for (var i = 0; i < 12; i++) await q.add('https://a', 't$i', '{}');
-      expect(q.items.map((e) => e['token']), List.generate(10, (i) => 't${i + 2}'));
+      expect((await q.items()).map((e) => e['token']), List.generate(10, (i) => 't${i + 2}'));
     });
   });
 }

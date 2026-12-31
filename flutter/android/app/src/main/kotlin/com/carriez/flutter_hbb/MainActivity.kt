@@ -388,6 +388,17 @@ class MainActivity : FlutterActivity() {
                     result.success(true)
 
                 }
+                "read_pending_logout" -> Thread {
+                    val value = PendingLogoutStore.read(applicationContext)
+                    runOnUiThread { result.success(value) }
+                }.start()
+                "write_pending_logout" -> {
+                    val value = call.arguments as? String ?: ""
+                    Thread {
+                        val saved = PendingLogoutStore.write(applicationContext, value)
+                        runOnUiThread { result.success(saved) }
+                    }.start()
+                }
                 "try_sync_clipboard" -> {
                     rdClipboardManager?.syncClipboard(true)
                     result.success(true)

@@ -6,7 +6,7 @@ class LogoutQueue {
   static const maxAge = Duration(days: 90);
   static const maxItems = 10;
 
-  final String Function() read;
+  final Future<String> Function() read;
   final Future<void> Function(String) write;
 
   /// Отправляет /api/logout и возвращает код ответа.
@@ -15,11 +15,22 @@ class LogoutQueue {
   LogoutQueue({required this.read, required this.write, required this.post, this.now = DateTime.now});
 
   bool _busy = false;
+  Future<void> _turn = Future.value();
 
-  List<Map<String, dynamic>> get items {
+  /// Чтение с записью - по очереди, иначе выход, добавленный во время отправки, потерялся бы.
+  Future<void> _change(List<Map<String, dynamic>> Function(List<Map<String, dynamic>>) f) {
+    final r = _turn.then((_) async {
+      final v = f(await items());
+      await write(v.isEmpty ? '' : jsonEncode(v));
+    });
+    _turn = r.catchError((_) {});
+    return r;
+  }
+
+  Future<List<Map<String, dynamic>>> items() async {
     try {
       final limit = now().subtract(maxAge).millisecondsSinceEpoch;
-      return (jsonDecode(read()) as List)
+      return (jsonDecode(await read()) as List)
           .whereType<Map<String, dynamic>>()
           .where((e) => e['at'] is int && e['at'] > limit)
           .toList();
@@ -28,12 +39,12 @@ class LogoutQueue {
     }
   }
 
-  Future<void> _save(List<Map<String, dynamic>> v) => write(v.isEmpty ? '' : jsonEncode(v));
-
   Future<void> add(String url, String token, String body) async {
     if (token.isEmpty) return;
-    final v = items..add({'url': url, 'token': token, 'body': body, 'at': now().millisecondsSinceEpoch});
-    await _save(v.length > maxItems ? v.sublist(v.length - maxItems) : v);
+    await _change((v) {
+      v.add({'url': url, 'token': token, 'body': body, 'at': now().millisecondsSinceEpoch});
+      return v.length > maxItems ? v.sublist(v.length - maxItems) : v;
+    });
   }
 
   /// Сервер ответил, что токена больше нет (или его и не было), - забываем; нет связи или сбой сервера - оставляем.
@@ -44,15 +55,16 @@ class LogoutQueue {
     if (_busy) return false;
     _busy = true;
     try {
-      for (final item in items) {
+      await _change((v) => v); // просроченные и испорченные записи убираем с диска
+      for (final item in await items()) {
         try {
           if (!settled(await post(item))) continue;
         } catch (_) {
           continue;
         }
-        await _save(items.where((e) => e['token'] != item['token']).toList());
+        await _change((v) => v.where((e) => e['token'] != item['token']).toList());
       }
-      return items.isEmpty;
+      return (await items()).isEmpty;
     } finally {
       _busy = false;
     }

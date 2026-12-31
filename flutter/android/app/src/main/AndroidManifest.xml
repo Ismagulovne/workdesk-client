@@ -30,6 +30,9 @@
     <!-- WorkDesk: только исходящие подключения, служб показа экрана телефона нет -->
     <application
         android:name=".MainApplication"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
         android:icon="@mipmap/ic_launcher"
         android:label="WorkDesk"
         android:roundIcon="@mipmap/ic_launcher"
